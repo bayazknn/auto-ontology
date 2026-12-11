@@ -23,6 +23,7 @@ from __future__ import annotations
 import itertools
 import logging
 import math
+import os
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -102,6 +103,15 @@ class EmbedParams:
     inference_batch_size: int = 32
     nim_http_max_concurrent: int = 32
     request_timeout_s: float = 600.0
+    # Output size for models that can shorten their vectors (OpenAI
+    # text-embedding-3-*). Must match the vdb column (vector_size, 2048).
+    dimensions: int | None = field(
+        default_factory=lambda: (
+            int(os.environ["EMBED_DIMENSIONS"])
+            if os.environ.get("EMBED_DIMENSIONS")
+            else None
+        )
+    )
 
 
 #: Metadata key recording which model produced a row's vector.
@@ -218,6 +228,7 @@ def embed_texts(
             model=params.model_name,
             input=[prefix + stripped[i] for i in indices],
             encoding_format="float",
+            dimensions=params.dimensions or Omit(),
             extra_body={
                 "input_type": input_type,
                 "truncate": "END",

@@ -28,7 +28,7 @@ issues.
 
 ## Development setup
 
-You need Python 3.12 or 3.13, [uv](https://docs.astral.sh/uv/), Docker, and Node.js 22
+You need Python 3.12 to 3.14 (the optional `kumo` extra has no 3.14 wheels yet), [uv](https://docs.astral.sh/uv/), Docker, and Node.js 22
 with [pnpm](https://pnpm.io/) for the frontend.
 
 ```bash

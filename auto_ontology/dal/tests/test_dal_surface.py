@@ -74,7 +74,8 @@ _ADDRESS = re.compile(r" object at 0x[0-9a-f]+")
 
 
 def _stable(signature: str) -> str:
-    return _ADDRESS.sub(" object", signature)
+    # Python 3.14 writes `Any` where 3.12 and 3.13 write `typing.Any`.
+    return _ADDRESS.sub(" object", signature).replace("typing.", "")
 
 
 def _public_surface(module: Any) -> dict[str, str]:

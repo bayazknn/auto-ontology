@@ -172,6 +172,10 @@ _RETRYABLE_EXCEPTION_TYPES = frozenset(
         "APITimeoutError",
         "RateLimitError",
         "ServiceUnavailableError",
+        # requests, which ChatNVIDIA calls through: the server dropped the
+        # connection, before or during the TLS handshake included.
+        "ConnectionError",
+        "SSLError",
     }
 )
 

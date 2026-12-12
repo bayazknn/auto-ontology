@@ -12,6 +12,7 @@ from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
+import requests
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 from pydantic import BaseModel
 
@@ -659,3 +660,15 @@ def test_other_clients_keep_with_structured_output() -> None:
     assert result == _GuidedAnswer(name="x")
     llm.with_structured_output.assert_called_once()
     assert not llm.bind.called
+
+
+@pytest.mark.parametrize("error", ["ConnectionError", "SSLError"])
+def test_a_dropped_connection_is_retried(
+    monkeypatch: pytest.MonkeyPatch, error: str
+) -> None:
+    dropped = getattr(requests.exceptions, error)("Connection aborted.")
+    model = MagicMock()
+    model.invoke.side_effect = [dropped, "answer"]
+    monkeypatch.setattr(llm_invoke.time, "sleep", lambda _: None)
+
+    assert llm_invoke.invoke_with_retry(model, []) == "answer"

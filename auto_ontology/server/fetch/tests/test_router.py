@@ -9,8 +9,14 @@ from types import SimpleNamespace
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from httpx import Response
 
-from auto_ontology.retrieval.fetch.contract import FetchResponse, FetchResult
+from auto_ontology.retrieval.fetch.contract import (
+    ContextBundle,
+    ContextRequest,
+    FetchResponse,
+    FetchResult,
+)
 from auto_ontology.server.fetch import router as fetch_router
 
 
@@ -50,3 +56,22 @@ def test_an_unknown_field_is_refused(client: TestClient) -> None:
     body = {"question": "q", "database": "shop", "quesiton": "typo"}
 
     assert client.post("/api/fetch", json=body).status_code == 422
+
+
+def test_the_context_of_an_unknown_table_is_not_found(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def describe(request: ContextRequest, connector: object) -> ContextBundle:
+        if request.tables[0].table != "orders":
+            raise KeyError(request.tables[0].table)
+        return ContextBundle(database=request.database, tables=[])
+
+    monkeypatch.setattr(fetch_router, "describe_tables", describe)
+
+    def post(table: str) -> Response:
+        body = {"database": "shop", "tables": [{"name": "t", "table": table}]}
+        return client.post("/api/fetch/context", json=body)
+
+    assert post("orders").json()["database"] == "shop"
+    assert post("refunds").status_code == 404
+    assert "'refunds'" in post("refunds").json()["detail"]

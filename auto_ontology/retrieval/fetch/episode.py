@@ -20,7 +20,10 @@ from auto_ontology.retrieval.fetch.bundle import (
     fetch_tables,
     represented_terms,
 )
+from auto_ontology.retrieval.fetch.catalog import load_catalog
 from auto_ontology.retrieval.fetch.contract import (
+    ContextBundle,
+    ContextRequest,
     FetchRequest,
     FetchResponse,
     FetchResult,
@@ -28,6 +31,7 @@ from auto_ontology.retrieval.fetch.contract import (
     Usage,
 )
 from auto_ontology.retrieval.fetch.prompts import user_message
+from auto_ontology.retrieval.fetch.structure import Source
 from auto_ontology.retrieval.fetch.submit import FetchSubmitter
 from auto_ontology.retrieval.text_to_sql.react.context import ToolContext
 from auto_ontology.retrieval.text_to_sql.react.loop import run_episode
@@ -93,15 +97,35 @@ def run_fetch(
     )
     context = None
     if (accepted := submitter.accepted) is not None:
-        terms = represented_terms(accepted)
+        sources, catalog = accepted.structure.sources, accepted.catalog
+        terms = represented_terms(sources, catalog)
         fetch.sql = accepted.sql
-        fetch.tables = fetch_tables(accepted, terms)
+        fetch.tables = fetch_tables(sources, catalog, terms)
         fetch.joins = accepted.structure.joins
         fetch.filters = accepted.filters
         fetch.assumptions = accepted.assumptions
         fetch.warnings = accepted.warnings
         context = build_bundle(
-            request.database, accepted, fetch.tables, terms, request.external_knowledge
+            request.database, catalog, fetch.tables, terms, request.external_knowledge
         )
     fetch.seconds = round(time.monotonic() - started, 3)
     return FetchResponse(fetch=fetch, context=context)
+
+
+def describe_tables(request: ContextRequest, connector: SQLDatabase) -> ContextBundle:
+    """The bundle for tables the caller chose itself. No model is asked.
+
+    Raises ``KeyError`` with the name of a table the catalog does not have.
+    """
+    ctx = ToolContext(connectors=[connector], database_name=connector.database_name)
+    catalog = load_catalog(ctx, connector, {t.table for t in request.tables})
+    spelled = {name.lower(): name for name in catalog.tables}
+    for table in request.tables:
+        if table.table.lower() not in spelled:
+            raise KeyError(table.table)
+    sources = [Source(t.name, t.name, spelled[t.table.lower()]) for t in request.tables]
+    terms = represented_terms(sources, catalog)
+    tables = fetch_tables(sources, catalog, terms)
+    return build_bundle(
+        request.database, catalog, tables, terms, request.external_knowledge
+    )

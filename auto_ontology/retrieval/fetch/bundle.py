@@ -14,6 +14,7 @@ from auto_ontology.dal.sql_attributes import (
     fetch_sql_attributes_with_sql,
 )
 from auto_ontology.dal.terms import fetch_terms_representing
+from auto_ontology.retrieval.fetch.catalog import FetchCatalog
 from auto_ontology.retrieval.fetch.contract import (
     ContextBundle,
     ContextColumn,
@@ -24,7 +25,7 @@ from auto_ontology.retrieval.fetch.contract import (
     KnowledgeEntry,
     SqlAttributeDefinition,
 )
-from auto_ontology.retrieval.fetch.submit import AcceptedFetch
+from auto_ontology.retrieval.fetch.structure import Source
 from auto_ontology.retrieval.text_to_sql.react.jsonb_render import is_json_type, parse
 
 #: How ingestion notes a JSON key in ``sample_values``:
@@ -38,45 +39,45 @@ _QUALIFIER = re.compile(r" \([^\s()]+\.[^\s()]+\.[^\s()]+\)$")
 _WARNING = re.compile(r"^\[WARNING (.*)\]$")
 
 
-def fetch_tables(fetch: AcceptedFetch, terms: list[dict[str, Any]]) -> list[FetchTable]:
+def fetch_tables(
+    sources: list[Source], catalog: FetchCatalog, terms: list[dict[str, Any]]
+) -> list[FetchTable]:
     """The query's tables; one row is one of the term the table represents."""
     term = {str(t["table_id"]): t["name"] for t in terms}
     tables = []
-    for source in fetch.structure.sources:
-        row = fetch.catalog.tables[source.table]
+    for source in sources:
+        row = catalog.tables[source.table]
         tables.append(
             FetchTable(
                 name=source.name,
                 table=source.table,
                 db_schema=row.get("schema_name") or "public",
                 grain=f"one row per {term.get(str(row['id'])) or source.table}",
-                row_key=[
-                    f"{source.name}.{c}" for c in fetch.catalog.row_key(source.table)
-                ],
+                row_key=[f"{source.name}.{c}" for c in catalog.row_key(source.table)],
             )
         )
     return tables
 
 
-def represented_terms(fetch: AcceptedFetch) -> list[dict[str, Any]]:
-    ids = {
-        str(fetch.catalog.tables[s.table]["id"]): None for s in fetch.structure.sources
-    }
+def represented_terms(
+    sources: list[Source], catalog: FetchCatalog
+) -> list[dict[str, Any]]:
+    ids = {str(catalog.tables[s.table]["id"]): None for s in sources}
     terms = fetch_terms_representing(list(ids))
     return [{**t, "name": _QUALIFIER.sub("", t["name"])} for t in terms]
 
 
 def build_bundle(
     database: str,
-    fetch: AcceptedFetch,
+    catalog: FetchCatalog,
     tables: list[FetchTable],
     terms: list[dict[str, Any]],
     knowledge: list[KnowledgeEntry],
 ) -> ContextBundle:
     return ContextBundle(
         database=database,
-        tables=[_table(t, fetch.catalog.tables[t.table], terms) for t in tables],
-        foreign_keys=_foreign_keys(fetch, tables),
+        tables=[_table(t, catalog.tables[t.table], terms) for t in tables],
+        foreign_keys=_foreign_keys(catalog, tables),
         definitions=_definitions(terms),
         external_knowledge=knowledge,
     )
@@ -159,7 +160,7 @@ def _json_key(column: str, sample: str) -> ContextColumn | None:
     )
 
 
-def _foreign_keys(fetch: AcceptedFetch, tables: list[FetchTable]) -> list[ForeignKey]:
+def _foreign_keys(catalog: FetchCatalog, tables: list[FetchTable]) -> list[ForeignKey]:
     """The catalog's keys between fetched tables, once per role."""
     return [
         ForeignKey(
@@ -167,7 +168,7 @@ def _foreign_keys(fetch: AcceptedFetch, tables: list[FetchTable]) -> list[Foreig
             right=f"{target.name}.{edge.target[1]}",
             verified=edge.verified,
         )
-        for edge in fetch.catalog.edges
+        for edge in catalog.edges
         for source in tables
         if source.table == edge.source[0]
         for target in tables

@@ -13,10 +13,12 @@ from auto_ontology.retrieval.fetch import bundle, episode, submit
 from auto_ontology.retrieval.fetch.bundle import column_entries
 from auto_ontology.retrieval.fetch.catalog import Edge, FetchCatalog
 from auto_ontology.retrieval.fetch.contract import (
+    ContextRequest,
     FetchRequest,
     FetchResponse,
     KnowledgeEntry,
     RefetchHint,
+    TableRef,
 )
 from auto_ontology.retrieval.fetch.tests.fakes import table
 from auto_ontology.retrieval.text_to_sql.react import empty_result, loop
@@ -62,7 +64,8 @@ def shop(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     for module in (run_sql_module, empty_result):
         monkeypatch.setattr(module, "catalog_for", lambda *_: FakeCatalog(SHOP_CATALOG))
-    monkeypatch.setattr(submit, "load_catalog", lambda *_: catalog)
+    for module in (submit, episode):
+        monkeypatch.setattr(module, "load_catalog", lambda *_: catalog)
 
     def retrieve(ctx: Any, query: str, kinds: Any = None) -> str:
         show_shop_tables(ctx)
@@ -148,6 +151,32 @@ def test_a_fetch_returns_the_structured_query_and_its_context() -> None:
     assert context.definitions[0].sql == "SUM(amount - discount)"
     assert context.external_knowledge == [KNOWLEDGE]
     assert model.bound_tool_names[0] == ["retrieve", "run_sql", "submit_fetch"]
+
+
+def test_tables_the_caller_chose_get_the_same_bundle() -> None:
+    fetched, _ = _run(
+        call("retrieve", "1", query="active customers"),
+        call("submit_fetch", "2", sql=SQL, filters=[ACTIVE], assumptions=[]),
+    )
+    request = ContextRequest(
+        database="shop",
+        tables=[TableRef(name=t, table=t.upper()) for t in ("orders", "customers")],
+        external_knowledge=[KNOWLEDGE],
+    )
+
+    assert (
+        episode.describe_tables(request, SQLiteConnector(SHOP_SCRIPT))
+        == fetched.context
+    )
+
+
+def test_an_unknown_table_is_named() -> None:
+    request = ContextRequest(
+        database="shop", tables=[TableRef(name="refunds", table="refunds")]
+    )
+
+    with pytest.raises(KeyError, match="refunds"):
+        episode.describe_tables(request, SQLiteConnector(SHOP_SCRIPT))
 
 
 def test_the_model_reads_the_knowledge_and_why_it_fetches_again() -> None:

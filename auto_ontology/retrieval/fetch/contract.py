@@ -2,10 +2,11 @@
 # All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Body and response of ``POST /api/fetch``.
+"""Bodies and responses of ``POST /api/fetch`` and ``POST /api/fetch/context``.
 
-The caller is bi-agent, whose ``schemas/fetch_request.schema.json`` and
-``schemas/fetch_response.schema.json`` are the source of these models. It
+The caller is bi-agent, whose ``schemas/fetch_request.schema.json``,
+``schemas/fetch_response.schema.json`` and ``schemas/context_request.schema.json``
+are the source of these models. It
 refuses unknown fields, so a field is added there first.
 
 Columns are named ``table.column``, where ``table`` is :attr:`FetchTable.name`:
@@ -49,6 +50,21 @@ class FetchRequest(_Contract):
     database: str = Field(min_length=1)
     external_knowledge: list[KnowledgeEntry] = []
     refetch: RefetchHint | None = None
+
+
+class TableRef(_Contract):
+    """A table the caller reads, under the name its columns get."""
+
+    name: str
+    table: str
+
+
+class ContextRequest(_Contract):
+    """Body of ``POST /api/fetch/context``."""
+
+    database: str = Field(min_length=1)
+    tables: list[TableRef] = Field(min_length=1)
+    external_knowledge: list[KnowledgeEntry] = []
 
 
 class Usage(_Contract):

@@ -1,0 +1,107 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES.
+# All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+"""Run one fetch: the question in, the structured fetch and its context out."""
+
+from __future__ import annotations
+
+import logging
+import time
+from typing import Any
+
+from langchain_core.callbacks import BaseCallbackHandler
+from langchain_core.language_models import BaseChatModel
+from langchain_core.outputs import LLMResult
+
+from auto_ontology.connectors.base import SQLDatabase
+from auto_ontology.retrieval.fetch.bundle import (
+    build_bundle,
+    fetch_tables,
+    represented_terms,
+)
+from auto_ontology.retrieval.fetch.contract import (
+    FetchRequest,
+    FetchResponse,
+    FetchResult,
+    TrajectoryStep,
+    Usage,
+)
+from auto_ontology.retrieval.fetch.prompts import user_message
+from auto_ontology.retrieval.fetch.submit import FetchSubmitter
+from auto_ontology.retrieval.text_to_sql.react.context import ToolContext
+from auto_ontology.retrieval.text_to_sql.react.loop import run_episode
+from auto_ontology.retrieval.text_to_sql.react.mode import EpisodeMode
+
+logger = logging.getLogger(__name__)
+
+
+class UsageCounter(BaseCallbackHandler):
+    """Adds up what the episode's model calls used."""
+
+    def __init__(self) -> None:
+        self.usage = Usage()
+
+    def on_llm_end(self, response: LLMResult, **_: Any) -> None:
+        self.usage.llm_calls += 1
+        for generation in (g for batch in response.generations for g in batch):
+            message = getattr(generation, "message", None)
+            tokens = getattr(message, "usage_metadata", None) or {}
+            self.usage.input_tokens += tokens.get("input_tokens", 0)
+            self.usage.output_tokens += tokens.get("output_tokens", 0)
+            reported = getattr(message, "response_metadata", None) or {}
+            billed = reported.get("token_usage") or {}
+            if (cost := billed.get("cost")) is not None:
+                if billed.get("is_byok"):
+                    # OpenRouter bills nothing on the user's own provider key,
+                    # and reports what the provider charged beside it.
+                    upstream = billed.get("cost_details") or {}
+                    cost += upstream.get("upstream_inference_cost") or 0.0
+                self.usage.cost_usd = (self.usage.cost_usd or 0.0) + cost
+
+
+def run_fetch(
+    request: FetchRequest, connector: SQLDatabase, llm: BaseChatModel
+) -> FetchResponse:
+    """Blocking: an episode takes as long as its model calls and queries."""
+    started = time.monotonic()
+    submitter = FetchSubmitter({e.id for e in request.external_knowledge})
+    ctx = ToolContext(
+        connectors=[connector],
+        database_name=connector.database_name,
+        question=request.question,
+        submit_fetch=submitter,
+    )
+    counter = UsageCounter()
+    # bind_tools keeps the client's own callbacks; the client is this request's.
+    llm.callbacks = [counter]
+    result = run_episode(
+        llm,
+        ctx,
+        question=user_message(
+            request.question, request.external_knowledge, request.refetch
+        ),
+        dialect=getattr(connector, "dialect", None),
+        mode=EpisodeMode.FETCH,
+    )
+    logger.info("Fetch ended (%s) after %d calls", result.reason, result.tool_calls)
+    fetch = FetchResult(
+        status=result.reason,
+        trajectory=[TrajectoryStep(**step) for step in result.trajectory],
+        model=str(getattr(llm, "model", None) or getattr(llm, "model_name", "")),
+        usage=counter.usage,
+    )
+    context = None
+    if (accepted := submitter.accepted) is not None:
+        terms = represented_terms(accepted)
+        fetch.sql = accepted.sql
+        fetch.tables = fetch_tables(accepted, terms)
+        fetch.joins = accepted.structure.joins
+        fetch.filters = accepted.filters
+        fetch.assumptions = accepted.assumptions
+        fetch.warnings = accepted.warnings
+        context = build_bundle(
+            request.database, accepted, fetch.tables, terms, request.external_knowledge
+        )
+    fetch.seconds = round(time.monotonic() - started, 3)
+    return FetchResponse(fetch=fetch, context=context)

@@ -1,0 +1,192 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES.
+# All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+"""The context bundle: what the catalog knows about the fetched tables."""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from auto_ontology.dal.sql_attributes import (
+    fetch_sql_attributes_by_term_id,
+    fetch_sql_attributes_with_sql,
+)
+from auto_ontology.dal.terms import fetch_terms_representing
+from auto_ontology.retrieval.fetch.contract import (
+    ContextBundle,
+    ContextColumn,
+    ContextTable,
+    FetchTable,
+    ForeignKey,
+    GlossaryTerm,
+    KnowledgeEntry,
+    SqlAttributeDefinition,
+)
+from auto_ontology.retrieval.fetch.submit import AcceptedFetch
+from auto_ontology.retrieval.text_to_sql.react.jsonb_render import is_json_type, parse
+
+#: How ingestion notes a JSON key in ``sample_values``:
+#: ``wage.to [unit: wage.unit]``, ``year [e.g. 'after 2014', '2010 TO 2013']``.
+_KEY_PATH = re.compile(r"^(?P<path>[^\s\[\]]+)(?P<notes>(?: \[.*\])?)$")
+_NOTE = re.compile(r"\[(unit|e\.g\.|date format):? (.*?)\](?= \[|$)")
+_QUOTED = re.compile(r"'((?:[^']|'')*)'")
+#: Term names are unique across databases, so a repeated one carries its table:
+#: ``Product (sales.public.products)``.
+_QUALIFIER = re.compile(r" \([^\s()]+\.[^\s()]+\.[^\s()]+\)$")
+_WARNING = re.compile(r"^\[WARNING (.*)\]$")
+
+
+def fetch_tables(fetch: AcceptedFetch, terms: list[dict[str, Any]]) -> list[FetchTable]:
+    """The query's tables; one row is one of the term the table represents."""
+    term = {str(t["table_id"]): t["name"] for t in terms}
+    tables = []
+    for source in fetch.structure.sources:
+        row = fetch.catalog.tables[source.table]
+        tables.append(
+            FetchTable(
+                name=source.name,
+                table=source.table,
+                db_schema=row.get("schema_name") or "public",
+                grain=f"one row per {term.get(str(row['id'])) or source.table}",
+                row_key=[
+                    f"{source.name}.{c}" for c in fetch.catalog.row_key(source.table)
+                ],
+            )
+        )
+    return tables
+
+
+def represented_terms(fetch: AcceptedFetch) -> list[dict[str, Any]]:
+    ids = {
+        str(fetch.catalog.tables[s.table]["id"]): None for s in fetch.structure.sources
+    }
+    terms = fetch_terms_representing(list(ids))
+    return [{**t, "name": _QUALIFIER.sub("", t["name"])} for t in terms]
+
+
+def build_bundle(
+    database: str,
+    fetch: AcceptedFetch,
+    tables: list[FetchTable],
+    terms: list[dict[str, Any]],
+    knowledge: list[KnowledgeEntry],
+) -> ContextBundle:
+    return ContextBundle(
+        database=database,
+        tables=[_table(t, fetch.catalog.tables[t.table], terms) for t in tables],
+        foreign_keys=_foreign_keys(fetch, tables),
+        definitions=_definitions(terms),
+        external_knowledge=knowledge,
+    )
+
+
+def _table(
+    table: FetchTable, row: dict[str, Any], terms: list[dict[str, Any]]
+) -> ContextTable:
+    return ContextTable(
+        name=table.name,
+        table=table.table,
+        db_schema=table.db_schema,
+        description=row.get("description") or "",
+        grain=table.grain,
+        row_key=table.row_key,
+        terms=[
+            GlossaryTerm(
+                name=t["name"],
+                description=t["description"] or "",
+                synonyms=t["synonyms"] or [],
+            )
+            for t in terms
+            if str(t["table_id"]) == str(row["id"])
+        ],
+        columns=[
+            entry for c in row["columns"] for entry in column_entries(table.name, c)
+        ],
+    )
+
+
+def column_entries(table: str, column: dict[str, Any]) -> list[ContextColumn]:
+    """The column and, for JSON, one entry per key the catalog knows."""
+    name = f"{table}.{column['name']}"
+    samples = list(column.get("sample_values") or [])
+    description = column.get("description") or ""
+    if column.get("format"):
+        description = f"{description} Format: {column['format']}.".strip()
+    for note in [s for s in samples if isinstance(s, str) and _WARNING.match(s)]:
+        samples.remove(note)
+        description = f"{description} Warning: {_WARNING.match(note)[1]}.".strip()
+    data_type = column.get("data_type") or ""
+    if not is_json_type(data_type):
+        return [
+            ContextColumn(
+                name=name,
+                type=data_type,
+                description=description,
+                sample_values=samples,
+            )
+        ]
+    keys = [_json_key(name, s) for s in samples if isinstance(s, str)]
+    if parsed := parse(column.get("description"), data_type):
+        description = parsed.summary
+        keys = [
+            ContextColumn(
+                name=".".join([name, *key.path]),
+                type=key.type or "json",
+                description=key.meaning,
+                sample_values=_QUOTED.findall(key.values),
+            )
+            for key in parsed.keys
+        ]
+    whole = ContextColumn(name=name, type=data_type, description=description)
+    return [whole, *(k for k in keys if k is not None)]
+
+
+def _json_key(column: str, sample: str) -> ContextColumn | None:
+    match = _KEY_PATH.match(sample)
+    if match is None:
+        return None
+    notes = dict(_NOTE.findall(match["notes"]))
+    unit = notes.get("unit")
+    described = f"Format: {notes['date format']}." if "date format" in notes else ""
+    return ContextColumn(
+        name=f"{column}.{match['path']}",
+        type="json",
+        description=described,
+        unit=f"in {column}.{unit}" if unit else None,
+        sample_values=_QUOTED.findall(notes.get("e.g.", "")),
+    )
+
+
+def _foreign_keys(fetch: AcceptedFetch, tables: list[FetchTable]) -> list[ForeignKey]:
+    """The catalog's keys between fetched tables, once per role."""
+    return [
+        ForeignKey(
+            left=f"{source.name}.{edge.source[1]}",
+            right=f"{target.name}.{edge.target[1]}",
+            verified=edge.verified,
+        )
+        for edge in fetch.catalog.edges
+        for source in tables
+        if source.table == edge.source[0]
+        for target in tables
+        if target.table == edge.target[0]
+    ]
+
+
+def _definitions(terms: list[dict[str, Any]]) -> list[SqlAttributeDefinition]:
+    ids = [
+        str(attribute["id"])
+        for term_id in dict.fromkeys(str(t["term_id"]) for t in terms)
+        for attribute in fetch_sql_attributes_by_term_id(term_id)
+    ]
+    return [
+        SqlAttributeDefinition(
+            name=a["name"],
+            term=a["term_name"] or None,
+            description=a["description"],
+            sql=a["expression"] or a["sql"],
+        )
+        for a in fetch_sql_attributes_with_sql(ids)
+    ]

@@ -344,6 +344,7 @@
     "fetch_term_zones_map": "(zone_ids: 'list[str] | None' = None, term_ids: 'list[str] | None' = None) -> 'dict[str, list[dict[str, Any]]]'",
     "fetch_terms_and_attributes_for_table": "(table_id: 'str') -> 'tuple[list[dict[str, Any]], list[dict[str, Any]]]'",
     "fetch_terms_by_ids": "(term_ids: 'list[str]', *, skip: 'int' = 0, limit: 'int | None' = None) -> 'list[dict[str, Any]]'",
+    "fetch_terms_representing": "(table_ids: 'list[str]') -> 'list[dict[str, Any]]'",
     "fetch_terms_with_sqls": "(source: 'str' = 'semantic', database_name: 'str | None' = None) -> 'list[dict[str, Any]]'",
     "find_column_attribute_by_column_id": "(column_id: 'str') -> 'str | None'",
     "find_term_link_path": "(term_a_id: 'str', term_b_id: 'str') -> 'list[dict[str, Any]]'",

@@ -1873,6 +1873,29 @@ def fetch_related_term_ids(
     return sorted(related)
 
 
+def fetch_terms_representing(table_ids: list[str]) -> list[dict[str, Any]]:
+    """``{table_id, term_id, name, description, synonyms}`` of the terms *table_ids*
+    are, not of those their columns merely reference."""
+    if not table_ids:
+        return []
+    statement = (
+        select(
+            s.table__term.c.table_id,
+            s.term.c.id.label("term_id"),
+            s.term.c.name,
+            s.term.c.description,
+            s.term.c.synonyms,
+        )
+        .select_from(s.table__term.join(s.term, s.term.c.id == s.table__term.c.term_id))
+        .where(
+            s.table__term.c.table_id.in_(list(table_ids)),
+            s.term.c.source == SEMANTIC_SOURCE,
+        )
+        .order_by(s.table__term.c.table_id, s.term.c.name)
+    )
+    return [dict(r) for r in store().query_read(statement)]
+
+
 def fetch_terms_by_ids(
     term_ids: list[str],
     *,

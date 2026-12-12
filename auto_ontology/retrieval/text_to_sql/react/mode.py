@@ -17,18 +17,21 @@ class ToolName(StrEnum):
     READ_TURN = "read_turn"
     RUN_SQL = "run_sql"
     SUBMIT = "submit"
+    SUBMIT_FETCH = "submit_fetch"
     PREDICT = "predict"
     GREP = "grep"
     ASK_USER = "ask_user"
 
 
-ANSWERING_TOOLS = frozenset({ToolName.SUBMIT, ToolName.PREDICT})
+ANSWERING_TOOLS = frozenset({ToolName.SUBMIT, ToolName.SUBMIT_FETCH, ToolName.PREDICT})
 
 
 class EpisodeMode(StrEnum):
     SQL = "sql"
     PREDICT = "predict"
     AUTO = "auto"
+    #: Answers with the query for the raw rows a question needs: ``submit_fetch``.
+    FETCH = "fetch"
 
 
 def episode_mode(prediction_override: bool | None) -> EpisodeMode:

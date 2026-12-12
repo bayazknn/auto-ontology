@@ -22,13 +22,16 @@ from sqlalchemy import (
     ColumnElement,
     FromClause,
     Select,
+    Text,
     and_,
     any_,
     bindparam,
     case,
+    cast,
     delete,
     func,
     literal,
+    null,
     or_,
     select,
     tuple_,
@@ -1789,7 +1792,9 @@ def fetch_direct_join_edges(table_ids: list[str]) -> list[dict[str, str]]:
 
     One row per column pair, so two tables joined by more than one key (an
     order's billing and shipping customer) come back as several rows. Only
-    semantic FKs marked ``use_in_join_paths`` count. Returns ``[]`` on failure.
+    semantic FKs marked ``use_in_join_paths`` count. ``method`` is how a semantic
+    one was found (:func:`semantic_fk_is_data_backed`), ``None`` on a declared
+    one. Returns ``[]`` on failure.
     """
     ids = list(dict.fromkeys(table_ids))
     if len(ids) < 2:
@@ -1800,10 +1805,12 @@ def fetch_direct_join_edges(table_ids: list[str]) -> list[dict[str, str]]:
         edges: FromClause,
         fk_col_id: ColumnElement[str],
         owner_col_id: ColumnElement[str],
+        method: ColumnElement[str],
     ) -> Select[Any]:
         return (
             select(
                 literal(kind).label("kind"),
+                method.label("method"),
                 _fk_table.c.id.label("source_table_id"),
                 _fk_table.c.name.label("source_table"),
                 _fk_column.c.name.label("source_column"),
@@ -1829,6 +1836,7 @@ def fetch_direct_join_edges(table_ids: list[str]) -> list[dict[str, str]]:
         s.column__foreign_key,
         s.column__foreign_key.c.source_column_id,
         s.column__foreign_key.c.target_column_id,
+        cast(null(), Text),
     )
     semantic = _edge_select(
         "semantic",
@@ -1839,6 +1847,7 @@ def fetch_direct_join_edges(table_ids: list[str]) -> list[dict[str, str]]:
         ),
         s.column__semantic_fk.c.column_id,
         s.column__has_attribute.c.column_id,
+        s.column__semantic_fk.c.method,
     ).where(s.column__semantic_fk.c.use_in_join_paths.is_(True))
     statement = declared.union(semantic)
     try:

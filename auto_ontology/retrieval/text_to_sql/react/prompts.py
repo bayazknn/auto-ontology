@@ -16,6 +16,7 @@ the question did not ask for it runs cleanly and returns plausible rows.
 
 from __future__ import annotations
 
+from auto_ontology.retrieval.fetch import prompts as fetch_prompts
 from auto_ontology.retrieval.text_to_sql.react import config
 from auto_ontology.retrieval.text_to_sql.react.mode import (
     ANSWERING_TOOLS,
@@ -1006,6 +1007,12 @@ def _mode_tools(
 ) -> list[dict]:
     if mode == EpisodeMode.PREDICT:
         return [PREDICT_TOOL] if last_turn else [RETRIEVE_TOOL, PREDICT_TOOL]
+    if mode == EpisodeMode.FETCH:
+        submit_fetch = fetch_prompts.SUBMIT_FETCH_TOOL
+        if last_turn:
+            return [submit_fetch]
+        grep = [GREP_TOOL] if config.grep_enabled() else []
+        return [RETRIEVE_TOOL, RUN_SQL_TOOL, *grep, submit_fetch]
     # Reading a turn needs transcripts to read, and the same gate that decides
     # whether they may be searched at all. Never on the last turn: it does not
     # answer, and a turn spent reading is the answer lost.
@@ -1133,6 +1140,8 @@ def system_prompt_for(
 ) -> str:
     if mode == EpisodeMode.PREDICT:
         return PREDICT_SYSTEM_PROMPT
+    if mode == EpisodeMode.FETCH:
+        return fetch_prompts.system_prompt(dialect, grep=config.grep_enabled())
     if not calculation_answers:
         return no_sql_system_prompt(information_answers, conversation_answers)
     lines = _SUBMIT_LINES if config.submit_tool_enabled() else _FINAL_RUN_LINES
@@ -1172,6 +1181,8 @@ def last_call_for(
 ) -> str:
     if mode == EpisodeMode.PREDICT:
         return PREDICT_LAST_CALL
+    if mode == EpisodeMode.FETCH:
+        return fetch_prompts.LAST_CALL
     if not calculation_answers:
         return NO_SQL_LAST_CALL
     # One wording for both sources: it says an answer need not be a query,
@@ -1196,6 +1207,8 @@ def nudge_for(
 ) -> str:
     if mode == EpisodeMode.PREDICT:
         return "Call a tool: retrieve, or predict once the tables are in view."
+    if mode == EpisodeMode.FETCH:
+        return fetch_prompts.NUDGE
     if not calculation_answers:
         return NO_SQL_NUDGE
     final = (
@@ -1213,6 +1226,8 @@ def nudge_for(
 def out_of_calls_for(mode: EpisodeMode) -> str:
     if mode == EpisodeMode.PREDICT:
         return "No tool calls left; predict."
+    if mode == EpisodeMode.FETCH:
+        return fetch_prompts.OUT_OF_CALLS
     final = (
         "submit"
         if config.submit_tool_enabled()

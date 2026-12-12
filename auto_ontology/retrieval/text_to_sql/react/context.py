@@ -153,6 +153,9 @@ class ToolContext:
     current question, and ``precision_checked`` that a submission returning
     an average or a ratio was sent back once to ask one (:mod:`.precision`).
 
+    ``submit_fetch`` handles the ``submit_fetch`` tool of a ``fetch`` episode
+    (:mod:`auto_ontology.retrieval.fetch.submit`), with the tool's arguments.
+
     ``empty_result_checked`` holds the queries ``submit`` held back once for
     an empty result to check their filters, with the connector and result; the
     same query is accepted next, with that result on the same connector, and a
@@ -250,6 +253,7 @@ class ToolContext:
     information_lookup: bool = False
     knowledge: Callable[[str], str] | None = None
     submit_sql: Callable[[Submission], SubmitOutcome] | None = None
+    submit_fetch: Callable[..., tuple[str, Submission | None]] | None = None
     max_tool_calls: int | None = None
     graded_wrong: set[str] = field(default_factory=set)
     ask_before_resubmit: bool = False

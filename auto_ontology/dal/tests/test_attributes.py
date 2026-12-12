@@ -235,6 +235,7 @@ def test_direct_join_edges_list_each_selected_key(world) -> None:
         ("semantic", "shipping_customer_id", "id"),
     ]
     assert a.fetch_direct_join_edges(tables[:1]) == []
+    assert [e["method"] for e in a.fetch_direct_join_edges(tables)] == [None, None]
 
 
 def test_connected_junctions_require_at_least_one_table() -> None:

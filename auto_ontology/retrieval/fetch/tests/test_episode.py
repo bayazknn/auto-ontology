@@ -1,0 +1,292 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES.
+# All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+from langchain_core.messages import AIMessage
+
+from auto_ontology.retrieval.fetch import bundle, episode, submit
+from auto_ontology.retrieval.fetch.bundle import column_entries
+from auto_ontology.retrieval.fetch.catalog import Edge, FetchCatalog
+from auto_ontology.retrieval.fetch.contract import (
+    FetchRequest,
+    FetchResponse,
+    KnowledgeEntry,
+    RefetchHint,
+)
+from auto_ontology.retrieval.fetch.tests.fakes import table
+from auto_ontology.retrieval.text_to_sql.react import empty_result, loop
+from auto_ontology.retrieval.text_to_sql.react import run_sql as run_sql_module
+from auto_ontology.retrieval.text_to_sql.react.fanout import KeyProfile
+from auto_ontology.retrieval.text_to_sql.tests.react_fakes import (
+    SHOP_CATALOG,
+    SHOP_SCRIPT,
+    FakeCatalog,
+    ScriptedModel,
+    SQLiteConnector,
+    call,
+    show_shop_tables,
+)
+
+SQL = (
+    "SELECT o.*, c.* FROM orders o JOIN customers c ON c.customer_id = o.cust_ref "
+    "WHERE c.status = 'ACTIVE'"
+)
+ACTIVE = {"condition": "c.status = 'ACTIVE'", "source": "kb", "knowledge_id": 7}
+KNOWLEDGE = KnowledgeEntry(
+    id=7, name="Active customer", definition="status is ACTIVE", children=[8]
+)
+
+
+@pytest.fixture(autouse=True)
+def shop(monkeypatch: pytest.MonkeyPatch) -> None:
+    tables = [
+        table(
+            "orders",
+            ["order_id"],
+            order_id="integer",
+            cust_ref="integer",
+            amount="real",
+            discount="real",
+        ),
+        table("customers", ["customer_id"], customer_id="integer", status="text"),
+    ]
+    catalog = FetchCatalog(
+        {t["name"]: t for t in tables},
+        [Edge(("orders", "cust_ref"), ("customers", "customer_id"), True)],
+        {t["name"]: KeyProfile(pk=tuple(t["pk"])) for t in tables},
+    )
+    for module in (run_sql_module, empty_result):
+        monkeypatch.setattr(module, "catalog_for", lambda *_: FakeCatalog(SHOP_CATALOG))
+    monkeypatch.setattr(submit, "load_catalog", lambda *_: catalog)
+
+    def retrieve(ctx: Any, query: str, kinds: Any = None) -> str:
+        show_shop_tables(ctx)
+        return "TABLE orders"
+
+    monkeypatch.setattr(loop, "retrieve", retrieve)
+    monkeypatch.setattr(
+        bundle,
+        "fetch_terms_representing",
+        lambda ids: [
+            {
+                "table_id": "id-orders",
+                "term_id": "t1",
+                "name": "Order (shop.public.orders)",
+                "description": "A purchase.",
+                "synonyms": ["sale"],
+            }
+        ],
+    )
+    monkeypatch.setattr(
+        bundle, "fetch_sql_attributes_by_term_id", lambda term_id: [{"id": "a1"}]
+    )
+    monkeypatch.setattr(
+        bundle,
+        "fetch_sql_attributes_with_sql",
+        lambda ids: [
+            {
+                "id": "a1",
+                "name": "Revenue",
+                "description": "",
+                "expression": "SUM(amount - discount)",
+                "sql": "SELECT ...",
+                "term_name": "Order",
+            }
+        ],
+    )
+
+
+def _run(*calls: dict, **request: Any) -> tuple[FetchResponse, ScriptedModel]:
+    replies = [AIMessage(content="", tool_calls=[c]) for c in calls]
+    model = ScriptedModel([*replies])
+    response = episode.run_fetch(
+        FetchRequest(
+            question="Revenue of active customers?",
+            database="shop",
+            external_knowledge=[KNOWLEDGE],
+            **request,
+        ),
+        SQLiteConnector(SHOP_SCRIPT),
+        model,
+    )
+    return response, model
+
+
+def _submissions(response: FetchResponse) -> list[str]:
+    return [s.content for s in response.fetch.trajectory if s.name == "submit_fetch"]
+
+
+def test_a_fetch_returns_the_structured_query_and_its_context() -> None:
+    response, model = _run(
+        call("retrieve", "1", query="active customers"),
+        call("submit_fetch", "2", sql=SQL, filters=[ACTIVE], assumptions=["None."]),
+    )
+
+    fetch, context = response.fetch, response.context
+    assert (fetch.status, fetch.sql, fetch.warnings) == ("submitted", SQL, [])
+    assert [(t.name, t.grain, t.row_key) for t in fetch.tables] == [
+        ("orders", "one row per Order", ["orders.order_id"]),
+        ("customers", "one row per customers", ["customers.customer_id"]),
+    ]
+    assert fetch.joins[0].cardinality == "N:1"
+    assert fetch.filters[0].model_dump() == {
+        "column": "customers.status",
+        "op": "=",
+        "value": "ACTIVE",
+        "source": "kb",
+        "knowledge_id": 7,
+    }
+    assert _submissions(response) == ["Accepted: 3 rows."]
+    assert context is not None
+    assert context.tables[0].terms[0].synonyms == ["sale"]
+    assert context.foreign_keys[0].left == "orders.cust_ref"
+    assert context.definitions[0].sql == "SUM(amount - discount)"
+    assert context.external_knowledge == [KNOWLEDGE]
+    assert model.bound_tool_names[0] == ["retrieve", "run_sql", "submit_fetch"]
+
+
+def test_the_model_reads_the_knowledge_and_why_it_fetches_again() -> None:
+    _, model = _run(
+        refetch=RefetchHint(
+            previous_sql="SELECT 1",
+            answer_status="partial",
+            next_step="Add the discounts.",
+        )
+    )
+
+    message = model.seen[0][1].content
+    assert "<external_knowledge>\n[7] Active customer" in message
+    assert "Builds on: [8]" in message
+    assert "Add the discounts." in message
+
+
+def test_math_is_refused_until_the_query_returns_raw_rows() -> None:
+    response, _ = _run(
+        call("retrieve", "1", query="x"),
+        call("submit_fetch", "2", sql="SELECT SUM(amount) FROM orders", filters=[]),
+        call("submit_fetch", "3", sql=SQL, filters=[ACTIVE]),
+    )
+
+    assert "SUM(amount)" in _submissions(response)[0]
+    assert response.fetch.status == "submitted"
+
+
+def test_a_judgement_is_raised_once_and_then_becomes_a_warning() -> None:
+    narrow = SQL.replace("o.*", "o.order_id, o.amount")
+    response, _ = _run(
+        call("retrieve", "1", query="x"),
+        call("submit_fetch", "2", sql=narrow, filters=[ACTIVE]),
+        call("submit_fetch", "3", sql=narrow, filters=[ACTIVE]),
+    )
+
+    first, second = _submissions(response)
+    assert "orders leaves out 2 of 4 columns" in first
+    assert second.startswith("Accepted")
+    assert len(response.fetch.warnings) == 1
+
+
+def test_a_filter_of_unknown_origin_is_an_assumption_with_a_warning() -> None:
+    wrong = {**ACTIVE, "knowledge_id": 99}
+    response, _ = _run(
+        call("retrieve", "1", query="x"),
+        call("submit_fetch", "2", sql=SQL, filters=[]),
+        call("submit_fetch", "3", sql=SQL, filters=[]),
+    )
+    cited, _ = _run(
+        call("retrieve", "1", query="x"),
+        call("submit_fetch", "2", sql=SQL, filters=[wrong]),
+    )
+
+    assert response.fetch.filters[0].source == "assumption"
+    assert "c.status" in response.fetch.warnings[0].replace('"', "")
+    assert "knowledge_id" in _submissions(cited)[0]
+
+
+def test_no_rows_is_questioned_once() -> None:
+    sql = SQL.replace("ACTIVE", "Active")
+    filters = [{"condition": "c.status = 'Active'", "source": "question"}]
+    response, _ = _run(
+        call("retrieve", "1", query="x"),
+        call("submit_fetch", "2", sql=sql, filters=filters),
+        call("submit_fetch", "3", sql=sql, filters=filters),
+    )
+
+    assert "0 rows" in _submissions(response)[0]
+    assert response.fetch.warnings == ["The query returns no rows."]
+
+
+def test_an_episode_without_a_query_has_no_context() -> None:
+    response, _ = _run()
+
+    assert response.fetch.status == "no_submission"
+    assert response.context is None
+
+
+def test_a_json_column_becomes_one_entry_per_key() -> None:
+    entries = column_entries(
+        "cases",
+        {
+            "name": "wage",
+            "data_type": "jsonb",
+            "description": "Wages.",
+            "sample_values": [
+                "offer.to [unit: offer.unit]",
+                "offer.unit [e.g. 'Year', 'Hour']",
+                "paid_on [date format: YYYY-MM-DD]",
+            ],
+        },
+    )
+
+    assert [(e.name, e.unit, e.sample_values) for e in entries] == [
+        ("cases.wage", None, []),
+        ("cases.wage.offer.to", "in cases.wage.offer.unit", []),
+        ("cases.wage.offer.unit", None, ["Year", "Hour"]),
+        ("cases.wage.paid_on", None, []),
+    ]
+    assert entries[3].description == "Format: YYYY-MM-DD."
+
+
+def test_a_profiling_warning_is_not_a_sample_value() -> None:
+    (entry,) = column_entries(
+        "cases",
+        {
+            "name": "day",
+            "data_type": "text",
+            "description": "When.",
+            "sample_values": ["2024", "[WARNING mixed date formats observed: A, B]"],
+        },
+    )
+
+    assert entry.sample_values == ["2024"]
+    assert entry.description == "When. Warning: mixed date formats observed: A, B."
+
+
+def test_usage_adds_what_the_provider_charged_on_the_users_own_key() -> None:
+    from langchain_core.outputs import ChatGeneration, LLMResult
+
+    message = AIMessage(
+        content="",
+        usage_metadata={"input_tokens": 5, "output_tokens": 2, "total_tokens": 7},
+        response_metadata={
+            "token_usage": {
+                "cost": 0,
+                "is_byok": True,
+                "cost_details": {"upstream_inference_cost": 0.25},
+            }
+        },
+    )
+    counter = episode.UsageCounter()
+    for _ in range(2):
+        counter.on_llm_end(LLMResult(generations=[[ChatGeneration(message=message)]]))
+
+    assert counter.usage.model_dump() == {
+        "llm_calls": 2,
+        "input_tokens": 10,
+        "output_tokens": 4,
+        "cost_usd": 0.5,
+    }

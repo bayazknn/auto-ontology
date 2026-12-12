@@ -1013,6 +1013,152 @@
         "title": "ConnectionTestResponse",
         "type": "object"
       },
+      "ContextBundle": {
+        "additionalProperties": false,
+        "description": "What the catalog and the semantic layer say about the fetched tables.",
+        "properties": {
+          "database": {
+            "title": "Database",
+            "type": "string"
+          },
+          "definitions": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/SqlAttributeDefinition"
+            },
+            "title": "Definitions",
+            "type": "array"
+          },
+          "external_knowledge": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeEntry"
+            },
+            "title": "External Knowledge",
+            "type": "array"
+          },
+          "foreign_keys": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ForeignKey"
+            },
+            "title": "Foreign Keys",
+            "type": "array"
+          },
+          "tables": {
+            "items": {
+              "$ref": "#/components/schemas/ContextTable"
+            },
+            "title": "Tables",
+            "type": "array"
+          }
+        },
+        "required": [
+          "database",
+          "tables"
+        ],
+        "title": "ContextBundle",
+        "type": "object"
+      },
+      "ContextColumn": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "sample_values": {
+            "default": [],
+            "items": {},
+            "title": "Sample Values",
+            "type": "array"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          }
+        },
+        "required": [
+          "name",
+          "type"
+        ],
+        "title": "ContextColumn",
+        "type": "object"
+      },
+      "ContextTable": {
+        "additionalProperties": false,
+        "properties": {
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/ContextColumn"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "db_schema": {
+            "default": "public",
+            "title": "Db Schema",
+            "type": "string"
+          },
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "grain": {
+            "default": "",
+            "title": "Grain",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "row_key": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Row Key",
+            "type": "array"
+          },
+          "table": {
+            "title": "Table",
+            "type": "string"
+          },
+          "terms": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/GlossaryTerm"
+            },
+            "title": "Terms",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "table",
+          "columns"
+        ],
+        "title": "ContextTable",
+        "type": "object"
+      },
       "ConversationUpload": {
         "additionalProperties": true,
         "description": "A transcript uploaded through the app, and how far it has got.\n\n``database_name`` is the memory scope the turns were written under: the\ndatabase chat searches them from. ``status`` is one of ``ingesting``,\n``ingested``, ``building``, ``ready`` or ``failed``; ``ingested`` already\nmeans turn search answers from it, and ``error`` says why a ``failed`` one\nstopped. ``uploaded_by`` is the uploader's user id from the gateway header,\nnull when the request carried none.",
@@ -2297,6 +2443,354 @@
         "title": "ExportRequest",
         "type": "object"
       },
+      "FetchFilter": {
+        "additionalProperties": false,
+        "description": "One ANDed condition; what is not ``column op literal`` is an ``expr``.",
+        "properties": {
+          "column": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Column"
+          },
+          "knowledge_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Knowledge Id"
+          },
+          "op": {
+            "enum": [
+              "=",
+              "!=",
+              "<",
+              "<=",
+              ">",
+              ">=",
+              "in",
+              "not_in",
+              "between",
+              "like",
+              "ilike",
+              "is_null",
+              "is_not_null",
+              "expr"
+            ],
+            "title": "Op",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "question",
+              "kb",
+              "assumption"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value"
+          }
+        },
+        "required": [
+          "op",
+          "source"
+        ],
+        "title": "FetchFilter",
+        "type": "object"
+      },
+      "FetchJoin": {
+        "additionalProperties": false,
+        "properties": {
+          "cardinality": {
+            "default": "unknown",
+            "enum": [
+              "1:1",
+              "1:N",
+              "N:1",
+              "N:M",
+              "unknown"
+            ],
+            "title": "Cardinality",
+            "type": "string"
+          },
+          "condition": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Condition"
+          },
+          "kind": {
+            "default": "inner",
+            "enum": [
+              "inner",
+              "left",
+              "right",
+              "full",
+              "cross"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "left": {
+            "title": "Left",
+            "type": "string"
+          },
+          "on": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/JoinKey"
+            },
+            "title": "On",
+            "type": "array"
+          },
+          "right": {
+            "title": "Right",
+            "type": "string"
+          },
+          "verified": {
+            "title": "Verified",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "left",
+          "right",
+          "verified"
+        ],
+        "title": "FetchJoin",
+        "type": "object"
+      },
+      "FetchRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "database": {
+            "minLength": 1,
+            "title": "Database",
+            "type": "string"
+          },
+          "external_knowledge": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeEntry"
+            },
+            "title": "External Knowledge",
+            "type": "array"
+          },
+          "question": {
+            "minLength": 1,
+            "title": "Question",
+            "type": "string"
+          },
+          "refetch": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RefetchHint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "question",
+          "database"
+        ],
+        "title": "FetchRequest",
+        "type": "object"
+      },
+      "FetchResponse": {
+        "additionalProperties": false,
+        "description": "*context* is null when the episode submitted nothing.",
+        "properties": {
+          "context": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContextBundle"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fetch": {
+            "$ref": "#/components/schemas/FetchResult"
+          }
+        },
+        "required": [
+          "fetch"
+        ],
+        "title": "FetchResponse",
+        "type": "object"
+      },
+      "FetchResult": {
+        "additionalProperties": false,
+        "properties": {
+          "assumptions": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Assumptions",
+            "type": "array"
+          },
+          "filters": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/FetchFilter"
+            },
+            "title": "Filters",
+            "type": "array"
+          },
+          "joins": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/FetchJoin"
+            },
+            "title": "Joins",
+            "type": "array"
+          },
+          "model": {
+            "default": "",
+            "title": "Model",
+            "type": "string"
+          },
+          "seconds": {
+            "default": 0.0,
+            "title": "Seconds",
+            "type": "number"
+          },
+          "sql": {
+            "default": "",
+            "title": "Sql",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "submitted",
+              "no_submission",
+              "budget_exhausted",
+              "model_error"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "tables": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/FetchTable"
+            },
+            "title": "Tables",
+            "type": "array"
+          },
+          "trajectory": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/TrajectoryStep"
+            },
+            "title": "Trajectory",
+            "type": "array"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/Usage",
+            "default": {
+              "input_tokens": 0,
+              "llm_calls": 0,
+              "output_tokens": 0
+            }
+          },
+          "warnings": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "FetchResult",
+        "type": "object"
+      },
+      "FetchTable": {
+        "additionalProperties": false,
+        "properties": {
+          "db_schema": {
+            "default": "public",
+            "title": "Db Schema",
+            "type": "string"
+          },
+          "grain": {
+            "title": "Grain",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "row_key": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Row Key",
+            "type": "array"
+          },
+          "table": {
+            "title": "Table",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "table",
+          "grain",
+          "row_key"
+        ],
+        "title": "FetchTable",
+        "type": "object"
+      },
+      "ForeignKey": {
+        "additionalProperties": false,
+        "properties": {
+          "left": {
+            "title": "Left",
+            "type": "string"
+          },
+          "right": {
+            "title": "Right",
+            "type": "string"
+          },
+          "verified": {
+            "title": "Verified",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "left",
+          "right",
+          "verified"
+        ],
+        "title": "ForeignKey",
+        "type": "object"
+      },
       "ForeignKeyRef": {
         "additionalProperties": true,
         "description": "One foreign-key column pair behind an exploration edge.\n\n``source_column`` always names a column on the edge's ``source``. The\nsample values are rendered through ``stringify_sample_values`` before\nreaching this model, so the types a column stores arrive here as a plain\nstring list.",
@@ -2557,6 +3051,33 @@
           "search_term"
         ],
         "title": "GlobalSearchRequest",
+        "type": "object"
+      },
+      "GlossaryTerm": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "synonyms": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Synonyms",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "GlossaryTerm",
         "type": "object"
       },
       "GraphLink": {
@@ -2839,6 +3360,68 @@
           "id"
         ],
         "title": "IdRef",
+        "type": "object"
+      },
+      "JoinKey": {
+        "additionalProperties": false,
+        "properties": {
+          "left": {
+            "title": "Left",
+            "type": "string"
+          },
+          "right": {
+            "title": "Right",
+            "type": "string"
+          }
+        },
+        "required": [
+          "left",
+          "right"
+        ],
+        "title": "JoinKey",
+        "type": "object"
+      },
+      "KnowledgeEntry": {
+        "additionalProperties": false,
+        "description": "One external-knowledge entry; *children* are the ids it builds on.",
+        "properties": {
+          "children": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "Children",
+            "type": "array"
+          },
+          "definition": {
+            "default": "",
+            "title": "Definition",
+            "type": "string"
+          },
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "default": "",
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "KnowledgeEntry",
         "type": "object"
       },
       "ListResponse_ConversationUpload_": {
@@ -3709,6 +4292,44 @@
         "title": "PublicConnection",
         "type": "object"
       },
+      "RefetchHint": {
+        "additionalProperties": false,
+        "description": "Why the analysis could not answer from the previous fetch.",
+        "properties": {
+          "answer_status": {
+            "enum": [
+              "partial",
+              "no_data",
+              "not_answerable"
+            ],
+            "title": "Answer Status",
+            "type": "string"
+          },
+          "next_step": {
+            "title": "Next Step",
+            "type": "string"
+          },
+          "previous_sql": {
+            "title": "Previous Sql",
+            "type": "string"
+          },
+          "warnings": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "previous_sql",
+          "answer_status",
+          "next_step"
+        ],
+        "title": "RefetchHint",
+        "type": "object"
+      },
       "Rule": {
         "additionalProperties": true,
         "description": "A saved search, and the tags to apply to everything it matches.\n\n``search_term``, ``text_match_option`` and ``filters`` are the global-search\nrequest the rule replays; together they are what the rule *is*, which is why\nthey are required rather than optional like most of this module \u2014 a rule\nmissing any of the three matches nothing.\n\n``tags`` carry the name to show and the id to act by, both read from the tag\ntable on every read rather than from what the write that saved them sent \u2014\nso a renamed tag reads back renamed here, and a caller posting whole tag\nobjects is answered with the tags as they are rather than as it sent them.\nSee ``RuleTagRef`` in ``auto_ontology/server/rules/router.py``. The ids are checked\nagainst that table, so a rule cannot apply a tag that does not exist.\n\n``created_by`` is the id of the user who saved it, read from the trusted\ngateway header rather than from the request body \u2014 see\n``auto_ontology/server/chat/identity.py``. ``modified_by`` is the same for whoever\nlast renamed it, and null until somebody has \u2014 which is the same fact as\n``modified`` still equalling ``created``, and null again for a rename whose\nrequest carried no identity to record.\n\n``created`` and ``modified`` follow the convention :class:`Tag` sets: a\ntimezone-aware ``datetime`` serialised as ISO 8601, from one clock.",
@@ -4399,6 +5020,41 @@
           "term_id"
         ],
         "title": "SqlAttributeCreate",
+        "type": "object"
+      },
+      "SqlAttributeDefinition": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "sql": {
+            "default": "",
+            "title": "Sql",
+            "type": "string"
+          },
+          "term": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Term"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "SqlAttributeDefinition",
         "type": "object"
       },
       "SqlAttributeExplorationDetails": {
@@ -6509,6 +7165,106 @@
         "title": "TermsPageResponse",
         "type": "object"
       },
+      "ToolCall": {
+        "additionalProperties": false,
+        "properties": {
+          "args": {
+            "additionalProperties": true,
+            "default": {},
+            "title": "Args",
+            "type": "object"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "ToolCall",
+        "type": "object"
+      },
+      "TrajectoryStep": {
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "default": "",
+            "title": "Content",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "role": {
+            "enum": [
+              "system",
+              "human",
+              "ai",
+              "tool",
+              "error",
+              "draft_submission"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "tool_calls": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ToolCall"
+            },
+            "title": "Tool Calls",
+            "type": "array"
+          }
+        },
+        "required": [
+          "role"
+        ],
+        "title": "TrajectoryStep",
+        "type": "object"
+      },
+      "Usage": {
+        "additionalProperties": false,
+        "description": "LLM use of the episode; *cost_usd* is null when the provider names no price.",
+        "properties": {
+          "cost_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Usd"
+          },
+          "input_tokens": {
+            "default": 0,
+            "title": "Input Tokens",
+            "type": "integer"
+          },
+          "llm_calls": {
+            "default": 0,
+            "title": "Llm Calls",
+            "type": "integer"
+          },
+          "output_tokens": {
+            "default": 0,
+            "title": "Output Tokens",
+            "type": "integer"
+          }
+        },
+        "title": "Usage",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -8549,6 +9305,48 @@
         "summary": "Get Semantic Link Path",
         "tags": [
           "exploration"
+        ]
+      }
+    },
+    "/api/fetch": {
+      "post": {
+        "description": "Choose the tables, joins and filters that answer a question.\n\nReturns the SQL for their raw rows, its structure, the agent's trajectory\nand what the catalog knows about the tables. The SQL calculates nothing.\nAn episode that ends without a query is a 200 with another ``status``.",
+        "operationId": "fetch_api_fetch_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FetchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FetchResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Fetch",
+        "tags": [
+          "fetch"
         ]
       }
     },

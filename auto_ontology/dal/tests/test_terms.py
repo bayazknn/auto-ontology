@@ -1169,3 +1169,18 @@ def test_filters_narrow_the_list_and_the_total_agrees(world) -> None:
     assert t.count_terms(search=world.prefix, filters=both) == 0
 
     assert len(_listed(world, filters={})) == 2
+
+
+def test_terms_representing_are_the_tables_own(world) -> None:
+    world.table("orders")
+    world.table("customers")
+    world.term("Order", represents=("orders",), description="A purchase.")
+    world.term("Customer", represents=("customers",))
+
+    (row,) = t.fetch_terms_representing([world.tables["orders"]])
+
+    assert (row["table_id"], row["description"]) == (
+        world.tables["orders"],
+        "A purchase.",
+    )
+    assert t.fetch_terms_representing([]) == []

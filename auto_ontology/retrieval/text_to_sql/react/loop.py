@@ -568,6 +568,8 @@ def _dispatch(
         ask_offered = ToolName.ASK_USER in offered
         if name == ToolName.SUBMIT:
             return _graded(ctx, *submit(ctx, **args), ask_offered)
+        if name == ToolName.SUBMIT_FETCH:
+            return ctx.submit_fetch(ctx, **args)
         if name == ToolName.RUN_SQL and prompts.is_answer(name, args):
             final_args = {k: v for k, v in args.items() if k != "final"}
             return _graded(
@@ -602,7 +604,9 @@ def run_episode(
     """Run the model with *mode*'s tools until it answers or the budget ends.
 
     ``sql`` answers with ``submit``, ``predict`` with ``predict``, and ``auto``
-    offers both and lets the model choose. *custom_prompts* is the
+    offers both and lets the model choose. ``fetch`` answers with
+    ``submit_fetch``, which *ctx* must handle, and takes *question* as the whole
+    user message. *custom_prompts* is the
     organization's sections from :func:`prompts.custom_prompts_section`.
     *sql_examples*, *value_anchors* and *shorten_answer* shape a SQL answer, so
     a ``predict`` episode ignores them. When *ctx* has ``ask_user`` and
@@ -643,11 +647,15 @@ def run_episode(
     ctx.value_anchors_shown = bool(
         writes_sql and prompts.value_anchors_section(value_anchors)
     )
-    user_message = prompts.user_message(
-        question,
-        evidence,
-        value_anchors=value_anchors if writes_sql else None,
-        sql_examples=sql_examples if writes_sql else None,
+    user_message = (
+        question
+        if mode == EpisodeMode.FETCH
+        else prompts.user_message(
+            question,
+            evidence,
+            value_anchors=value_anchors if writes_sql else None,
+            sql_examples=sql_examples if writes_sql else None,
+        )
     )
     messages: list[BaseMessage] = [
         SystemMessage(content=system_prompt),

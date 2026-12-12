@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import threading
 from typing import Any, Mapping
 from urllib.parse import unquote_plus, urlparse
 
@@ -63,6 +64,9 @@ CONNECTOR_REGISTRY: dict[str, type[SQLDatabase]] = {
 }
 
 _connectors: list[SQLDatabase] | None = None
+#: Held while the cache is filled. Each connector opens a pool, so two requests
+#: filling it at once would leave a full set of pools open with no owner.
+_connectors_lock = threading.Lock()
 
 
 def parse_connection_strings(raw: str) -> list[str]:
@@ -304,8 +308,16 @@ def get_connectors() -> list[SQLDatabase]:
     returned list — use ``metadata_database`` on Snowflake URLs (or distinct
     physical databases) when wiring multiple connections.
     """
+    cached = _connectors
+    return list(_load_connectors() if cached is None else cached)
+
+
+def _load_connectors() -> list[SQLDatabase]:
+    """Fill the cache, once however many callers find it empty."""
     global _connectors
-    if _connectors is None:
+    with _connectors_lock:
+        if _connectors is not None:
+            return _connectors
         from auto_ontology.dal.connections import list_connections
 
         # Each spec is (connection_string, schema_allowlist, table_filter). The
@@ -355,4 +367,4 @@ def get_connectors() -> list[SQLDatabase]:
             seen_database_names.add(database_name)
             loaded.append(connector)
         _connectors = loaded
-    return list(_connectors)
+        return loaded

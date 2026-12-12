@@ -36,6 +36,29 @@ class KnowledgeEntry(_Contract):
     children: list[int] = []
 
 
+class ChecklistItem(_Contract):
+    """One column the answer table has to show."""
+
+    name: str = Field(min_length=1)
+    kind: Literal["label", "measure"]
+    how: str = ""
+    knowledge_id: int | None = None
+
+
+class Checklist(_Contract):
+    """The question taken apart by the caller, before the first fetch."""
+
+    outputs: list[ChecklistItem] = Field(min_length=1)
+    level: Literal["one_row", "per_group"]
+    one_row_per: str = ""
+    filters: list[str] = []
+    result_filters: list[str] = []
+    order: str = ""
+    limit: int | None = Field(default=None, ge=1)
+    missing_values: str = ""
+    ties: str = ""
+
+
 class RefetchHint(_Contract):
     """Why the analysis could not answer from the previous fetch."""
 
@@ -49,6 +72,7 @@ class FetchRequest(_Contract):
     question: str = Field(min_length=1)
     database: str = Field(min_length=1)
     external_knowledge: list[KnowledgeEntry] = []
+    checklist: Checklist | None = None
     refetch: RefetchHint | None = None
 
 
@@ -64,6 +88,7 @@ class ContextRequest(_Contract):
 
     database: str = Field(min_length=1)
     tables: list[TableRef] = Field(min_length=1)
+    question: str = ""
     external_knowledge: list[KnowledgeEntry] = []
 
 
@@ -188,6 +213,68 @@ class ForeignKey(_Contract):
     verified: bool
 
 
+class FormulaInput(_Contract):
+    name: str
+    column: str
+    meaning: str = ""
+
+
+class Formula(_Contract):
+    """A formula or rule linked to the columns it reads.
+
+    *given*: the request's external_knowledge has its text, under the same id.
+    """
+
+    id: int
+    name: str
+    kind: str = ""
+    description: str = ""
+    definition: str = ""
+    inputs: list[FormulaInput] = []
+    builds_on: list[str] = []
+    given: bool = False
+
+
+class ColumnValue(_Contract):
+    """An agreed spelling; *also* holds tidied texts that mean the same."""
+
+    value: str
+    also: list[str] = []
+    rows: int
+
+
+class ValueDictionary(_Contract):
+    """One text column's values; *untidy* when case or spaces vary."""
+
+    column: str
+    untidy: bool = False
+    values: list[ColumnValue]
+
+
+class BusinessLayer(_Contract):
+    formulas: list[Formula] = []
+    values: list[ValueDictionary] = []
+
+
+class JoinStep(_Contract):
+    """A key from *left* to *right*, and the share of their rows it matches."""
+
+    left: str
+    right: str
+    on: list[JoinKey]
+    left_matched: float = Field(ge=0, le=1)
+    right_matched: float = Field(ge=0, le=1)
+
+
+class JoinPath(_Contract):
+    """The cheapest joins that connect *tables*, through *via* where needed."""
+
+    tables: list[str]
+    via: list[str] = []
+    steps: list[JoinStep] = []
+    unreachable: list[str] = []
+
+
 class ContextBundle(_Contract):
     """What the catalog and the semantic layer say about the fetched tables."""
 
@@ -196,6 +283,8 @@ class ContextBundle(_Contract):
     foreign_keys: list[ForeignKey] = []
     definitions: list[SqlAttributeDefinition] = []
     external_knowledge: list[KnowledgeEntry] = []
+    business_layer: BusinessLayer = BusinessLayer()
+    join_path: JoinPath | None = None
 
 
 class FetchResponse(_Contract):

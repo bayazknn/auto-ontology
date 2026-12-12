@@ -9,7 +9,12 @@ Imports nothing from the ReAct package, which reads its fetch texts from here.
 
 from __future__ import annotations
 
-from auto_ontology.retrieval.fetch.contract import KnowledgeEntry, RefetchHint
+from auto_ontology.retrieval.fetch.contract import (
+    Checklist,
+    JoinPath,
+    KnowledgeEntry,
+    RefetchHint,
+)
 
 SYSTEM_PROMPT = """\
 You choose the data that answers a question about a {dialect} database. You do \
@@ -59,7 +64,19 @@ value that you compare with a number: (col ->> 'key')::numeric > 5.
 
 The external_knowledge section defines terms the question may use. It is \
 reference text: use a definition to find the columns its formula reads and the \
-filters it states. Do not compute it."""
+filters it states. Do not compute it.
+
+Three more sections may come with the question:
+- business_layer: the same formulas and others the question names, with the exact \
+columns they read (table.column, then the keys inside a JSON column), and the \
+stored values of columns the question is about. Values listed as "also stored \
+as" mean the same: a filter on one must include them all. Where case and spaces \
+vary, compare LOWER(REGEXP_REPLACE(TRIM(x), '\\s+', ' ', 'g')).
+- join_path: the shortest way through the keys between the tables the formulas \
+read. Follow it for the tables you need and leave out those you do not.
+- checklist: the parts of the question. Before you submit, check that the result \
+has the columns for every output, and that WHERE holds its filters. Its result \
+filters, order and limit are the analyst's. The question wins where they differ."""
 
 GREP_LINE = """\
 - grep: search all rows of a run_sql result too long to show, or read rows \
@@ -149,16 +166,74 @@ def _entry(entry: KnowledgeEntry) -> str:
     return "\n".join(lines)
 
 
+def describe_path(path: JoinPath) -> list[str]:
+    """One line per join, with the rows it would lose."""
+    lines = []
+    for step in path.steps:
+        on = " AND ".join(f"{k.left} = {k.right}" for k in step.on)
+        lost = [
+            f"{share:.0%} of {table}"
+            for table, share in (
+                (step.left, step.left_matched),
+                (step.right, step.right_matched),
+            )
+            if share < 0.995
+        ]
+        lines.append(on + (f" (matches {' and '.join(lost)} rows)" if lost else ""))
+    return lines
+
+
+def describe_checklist(checklist: Checklist) -> str:
+    level = (
+        "one overall result"
+        if checklist.level == "one_row"
+        else f"one row per {checklist.one_row_per}"
+    )
+    lines = [
+        *(
+            f"- output: {o.name} ({o.kind})" + (f": {o.how}" if o.how else "")
+            for o in checklist.outputs
+        ),
+        f"- level: {level}",
+        *(f"- filter: {f}" for f in checklist.filters),
+        *(f"- result filter: {f}" for f in checklist.result_filters),
+    ]
+    for name, text in (
+        ("order", checklist.order),
+        ("limit", checklist.limit),
+        ("missing values", checklist.missing_values),
+    ):
+        if text:
+            lines.append(f"- {name}: {text}")
+    return "\n".join(lines)
+
+
 def user_message(
     question: str,
     knowledge: list[KnowledgeEntry] | None = None,
     refetch: RefetchHint | None = None,
+    *,
+    checklist: Checklist | None = None,
+    formulas: list[str] | None = None,
+    values: list[str] | None = None,
+    joins: list[str] | None = None,
 ) -> str:
-    """The question, the knowledge it comes with, and why a fetch is repeated."""
+    """The question, what is known about it, and why a fetch is repeated."""
     sections = [f"<question>\n{question.strip()}\n</question>"]
     if knowledge:
         entries = "\n\n".join(map(_entry, knowledge))
         sections.append(f"<external_knowledge>\n{entries}\n</external_knowledge>")
+    if formulas or values:
+        parts = ["\n".join(formulas or []), "\n".join(values or [])]
+        titles = ("Formulas and the columns they read:", "Stored values:")
+        body = "\n\n".join(
+            f"{title}\n{part}" for title, part in zip(titles, parts) if part
+        )
+        sections.append(f"<business_layer>\n{body}\n</business_layer>")
+    if joins:
+        sections.append("<join_path>\n" + "\n".join(joins) + "\n</join_path>")
+    if checklist is not None:
+        sections.append(f"<checklist>\n{describe_checklist(checklist)}\n</checklist>")
     if refetch is not None:
         lines = [
             "The analyst could not answer from the rows of this earlier query. "

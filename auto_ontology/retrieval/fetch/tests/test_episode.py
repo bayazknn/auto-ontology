@@ -9,7 +9,13 @@ from typing import Any
 import pytest
 from langchain_core.messages import AIMessage
 
-from auto_ontology.retrieval.fetch import bundle, episode, submit
+from auto_ontology.retrieval.fetch import (
+    bundle,
+    business_layer,
+    episode,
+    join_graph,
+    submit,
+)
 from auto_ontology.retrieval.fetch.bundle import column_entries
 from auto_ontology.retrieval.fetch.catalog import Edge, FetchCatalog
 from auto_ontology.retrieval.fetch.contract import (
@@ -42,6 +48,26 @@ ACTIVE = {"condition": "c.status = 'ACTIVE'", "source": "kb", "knowledge_id": 7}
 KNOWLEDGE = KnowledgeEntry(
     id=7, name="Active customer", definition="status is ACTIVE", children=[8]
 )
+FORMULAS = [
+    {
+        "position": 7,
+        "name": "Active customer",
+        "kind": "",
+        "description": "",
+        "definition": "status is ACTIVE",
+        "inputs": [{"name": "status", "column": "customers.status", "meaning": ""}],
+        "builds_on": [],
+    }
+]
+VALUES = [
+    {
+        "table": "customers",
+        "column": "status",
+        "json_path": "",
+        "untidy": False,
+        "entries": [{"value": "ACTIVE", "also": [], "rows": 2}],
+    }
+]
 
 
 @pytest.fixture(autouse=True)
@@ -66,6 +92,11 @@ def shop(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(module, "catalog_for", lambda *_: FakeCatalog(SHOP_CATALOG))
     for module in (submit, episode):
         monkeypatch.setattr(module, "load_catalog", lambda *_: catalog)
+
+    monkeypatch.setattr(episode, "all_tables", lambda *_: tables)
+    monkeypatch.setattr(join_graph, "_driver", lambda: None)
+    monkeypatch.setattr(business_layer, "fetch_formulas", lambda _: FORMULAS)
+    monkeypatch.setattr(business_layer, "fetch_value_dictionaries", lambda _: VALUES)
 
     def retrieve(ctx: Any, query: str, kinds: Any = None) -> str:
         show_shop_tables(ctx)

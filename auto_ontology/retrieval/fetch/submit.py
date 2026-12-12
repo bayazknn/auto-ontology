@@ -15,8 +15,19 @@ from sqlglot.errors import SqlglotError
 
 from auto_ontology.connectors.base import SQLDatabase
 from auto_ontology.retrieval.fetch import rules
+from auto_ontology.retrieval.fetch.business_layer import (
+    StoredLayer,
+    spelling_issues,
+)
 from auto_ontology.retrieval.fetch.catalog import FetchCatalog, load_catalog
-from auto_ontology.retrieval.fetch.contract import FetchFilter
+from auto_ontology.retrieval.fetch.contract import (
+    BusinessLayer,
+    FetchFilter,
+    JoinPath,
+    ValueDictionary,
+)
+from auto_ontology.retrieval.fetch.join_graph import join_path
+from auto_ontology.retrieval.fetch.prompts import describe_path
 from auto_ontology.retrieval.fetch.structure import (
     FetchStructure,
     match_sources,
@@ -53,6 +64,7 @@ class AcceptedFetch:
     filters: list[FetchFilter]
     assumptions: list[str]
     warnings: list[str]
+    path: JoinPath | None = None
 
 
 @dataclass
@@ -60,10 +72,12 @@ class FetchSubmitter:
     """The handler of one episode's ``submit_fetch`` calls.
 
     *knowledge_ids* are the entries a ``kb`` filter may cite. ``accepted`` is
-    the fetch that ended the episode.
+    the fetch that ended the episode. *tables* are all the tables of the
+    database, which join paths may lead through.
     """
 
     knowledge_ids: set[int] = field(default_factory=set)
+    tables: list[dict[str, Any]] = field(default_factory=list)
     accepted: AcceptedFetch | None = None
     _raised: set[str] = field(default_factory=set)
 
@@ -102,10 +116,15 @@ class FetchSubmitter:
         declared = [f for f in filters or [] if isinstance(f, dict)]
         sources = match_sources(structure, statement, declared, catalog, dialect)
         found, unsourced = self._filters(structure, sources, dialect)
+        database = connector.database_name
+        read_tables = [s.table for s in structure.sources]
+        path = join_path(database, read_tables, self.tables, connector)
         issues = [
             *rules.width_issues(structure, catalog),
             *rules.name_issues(structure, catalog),
             *unsourced,
+            *spelling_issues(BusinessLayer(values=_values(database, structure)), found),
+            *rules.join_issues(structure, path, describe_path(path) if path else []),
         ]
         new = [i for i in issues if i not in self._raised]
         if new and not ctx.last_answer_attempt:
@@ -132,6 +151,7 @@ class FetchSubmitter:
             filters=found,
             assumptions=[a for a in map(str, assumptions or []) if a.strip()],
             warnings=issues,
+            path=path,
         )
         ctx.submitted_database = getattr(connector, "database_name", None)
         return f"Accepted: {rows} rows.", Submission(sql, "", "", None)
@@ -162,6 +182,17 @@ class FetchSubmitter:
                 to_filter(condition, structure.names, dialect, source, knowledge_id)
             )
         return found, unsourced
+
+
+def _values(database: str, structure: FetchStructure) -> list[ValueDictionary]:
+    """The value dictionaries of the tables read, under their names in the query."""
+    stored = StoredLayer.load(database).values
+    return [
+        d.model_copy(update={"column": f"{s.name}.{d.column.split('.', 1)[1]}"})
+        for s in structure.sources
+        for d in stored
+        if d.column.split(".", 1)[0] == s.table
+    ]
 
 
 def _count_rows(

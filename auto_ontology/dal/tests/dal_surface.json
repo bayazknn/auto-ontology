@@ -31,6 +31,13 @@
     "store_attribute_descriptions": "(descriptions: 'dict[str, str]') -> 'int'",
     "update_column_attribute": "(attr_id: 'str', term_id: 'str', *, name: 'str | None' = None, description: 'str | None' = None, certified: 'bool | None' = None, modified_by: 'str | None' = None, touch: 'bool' = False) -> 'dict[str, Any] | None'"
   },
+  "business_layer": {
+    "fetch_formulas": "(database: 'str') -> 'list[dict[str, Any]]'",
+    "fetch_value_dictionaries": "(database: 'str') -> 'list[dict[str, Any]]'",
+    "replace_formulas": "(database: 'str', formulas: 'list[dict[str, Any]]') -> 'None'",
+    "replace_value_dictionaries": "(database: 'str', dictionaries: 'list[dict[str, Any]]') -> 'None'",
+    "set_column_description": "(column_id: 'str', description: 'str') -> 'None'"
+  },
   "candidates": {
     "expand_info": "(ids_and_labels: 'list | None') -> 'dict'"
   },

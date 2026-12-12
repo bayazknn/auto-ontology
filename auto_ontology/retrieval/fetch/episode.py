@@ -20,7 +20,14 @@ from auto_ontology.retrieval.fetch.bundle import (
     fetch_tables,
     represented_terms,
 )
-from auto_ontology.retrieval.fetch.catalog import load_catalog
+from auto_ontology.retrieval.fetch.business_layer import (
+    StoredLayer,
+    describe_formula,
+    describe_values,
+    layer_for,
+    layer_tables,
+)
+from auto_ontology.retrieval.fetch.catalog import all_tables, load_catalog
 from auto_ontology.retrieval.fetch.contract import (
     ContextBundle,
     ContextRequest,
@@ -30,7 +37,8 @@ from auto_ontology.retrieval.fetch.contract import (
     TrajectoryStep,
     Usage,
 )
-from auto_ontology.retrieval.fetch.prompts import user_message
+from auto_ontology.retrieval.fetch.join_graph import join_path
+from auto_ontology.retrieval.fetch.prompts import describe_path, user_message
 from auto_ontology.retrieval.fetch.structure import Source
 from auto_ontology.retrieval.fetch.submit import FetchSubmitter
 from auto_ontology.retrieval.text_to_sql.react.context import ToolContext
@@ -76,6 +84,8 @@ def run_fetch(
         question=request.question,
         submit_fetch=submitter,
     )
+    tables = all_tables(ctx, connector)
+    submitter.tables = tables
     counter = UsageCounter()
     # bind_tools keeps the client's own callbacks; the client is this request's.
     llm.callbacks = [counter]
@@ -83,7 +93,11 @@ def run_fetch(
         llm,
         ctx,
         question=user_message(
-            request.question, request.external_knowledge, request.refetch
+            request.question,
+            request.external_knowledge,
+            request.refetch,
+            checklist=request.checklist,
+            **_agreed(request, tables, connector),
         ),
         dialect=getattr(connector, "dialect", None),
         mode=EpisodeMode.FETCH,
@@ -106,10 +120,38 @@ def run_fetch(
         fetch.assumptions = accepted.assumptions
         fetch.warnings = accepted.warnings
         context = build_bundle(
-            request.database, catalog, fetch.tables, terms, request.external_knowledge
+            request.database,
+            catalog,
+            fetch.tables,
+            terms,
+            request.external_knowledge,
+            layer_for(
+                request.database,
+                request.question,
+                request.external_knowledge,
+                fetch.tables,
+            ),
+            accepted.path,
         )
     fetch.seconds = round(time.monotonic() - started, 3)
     return FetchResponse(fetch=fetch, context=context)
+
+
+def _agreed(
+    request: FetchRequest, tables: list[dict[str, Any]], connector: SQLDatabase
+) -> dict[str, list[str]]:
+    """What the business layer and the join graph say before any table is chosen."""
+    stored = StoredLayer.load(request.database)
+    formulas = stored.formulas_for(request.question, request.external_knowledge)
+    values = stored.values_for(request.question, formulas)
+    path = join_path(
+        request.database, sorted(layer_tables(formulas)), tables, connector
+    )
+    return {
+        "formulas": [describe_formula(f) for f in formulas if f.inputs or not f.given],
+        "values": [describe_values(v) for v in values],
+        "joins": describe_path(path) if path else [],
+    }
 
 
 def describe_tables(request: ContextRequest, connector: SQLDatabase) -> ContextBundle:
@@ -127,5 +169,18 @@ def describe_tables(request: ContextRequest, connector: SQLDatabase) -> ContextB
     terms = represented_terms(sources, catalog)
     tables = fetch_tables(sources, catalog, terms)
     return build_bundle(
-        request.database, catalog, tables, terms, request.external_knowledge
+        request.database,
+        catalog,
+        tables,
+        terms,
+        request.external_knowledge,
+        layer_for(
+            request.database, request.question, request.external_knowledge, tables
+        ),
+        join_path(
+            request.database,
+            [t.table for t in tables],
+            all_tables(ctx, connector),
+            connector,
+        ),
     )

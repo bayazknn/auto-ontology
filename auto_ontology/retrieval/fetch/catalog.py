@@ -78,16 +78,27 @@ class FetchCatalog:
         return right in reached
 
 
-def load_catalog(
-    ctx: ToolContext, connector: SQLDatabase, names: set[str]
-) -> FetchCatalog:
-    """The catalog of the tables called *names*, and of those they reference."""
+def _table_ids(ctx: ToolContext, connector: SQLDatabase) -> dict[str, str]:
+    """The ids of the database's tables, by lower-case name."""
     catalog_for(ctx, connector)  # fills ctx.schemas
     ids: dict[str, str] = {}
     for owner in (ctx.schemas.get(connector.database_name) or {}).values():
         frame = getattr(owner, "tables_df", None)
         if frame is not None and "id" in frame and "table_name" in frame:
             ids.update(zip(frame["table_name"].str.lower(), frame["id"].astype(str)))
+    return ids
+
+
+def all_tables(ctx: ToolContext, connector: SQLDatabase) -> list[dict[str, Any]]:
+    """Every table of the database, in :func:`fetch_tables_by_ids`'s shape."""
+    return fetch_tables_by_ids(list(_table_ids(ctx, connector).values()))
+
+
+def load_catalog(
+    ctx: ToolContext, connector: SQLDatabase, names: set[str]
+) -> FetchCatalog:
+    """The catalog of the tables called *names*, and of those they reference."""
+    ids = _table_ids(ctx, connector)
     read = fetch_tables_by_ids([ids[n.lower()] for n in names if n.lower() in ids])
     targets = {
         str(c["semantic_fk"]).split(".")[-2].lower()

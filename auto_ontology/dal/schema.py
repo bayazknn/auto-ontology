@@ -1100,6 +1100,53 @@ column__has_attribute = Table(
     ),
 )
 
+# The business layer (`auto_ontology.retrieval.fetch.business_layer`): what an
+# organization agreed on beyond its schema. Loaded per database as a whole, so a
+# reload replaces the rows.
+#
+# A formula or rule with the columns its definition reads. `position` is the id
+# the loader's source gave it; a request's external_knowledge uses the same one.
+business_formula = Table(
+    "business_formula",
+    METADATA,
+    _id(),
+    Column(
+        "database_id",
+        Text,
+        ForeignKey(catalog_database.c.id, ondelete="CASCADE"),
+        nullable=False,
+    ),
+    Column("position", Integer, nullable=False),
+    Column("name", Text, nullable=False),
+    Column("kind", Text, nullable=False, server_default=text("''")),
+    Column("description", Text, nullable=False, server_default=text("''")),
+    Column("definition", Text, nullable=False, server_default=text("''")),
+    # [{"name": variable, "column": "table.column[.json.key]", "meaning": text}]
+    Column("inputs", JSONB, nullable=False, server_default=text("'[]'::jsonb")),
+    # The positions of the formulas this one uses.
+    Column("builds_on", JSONB, nullable=False, server_default=text("'[]'::jsonb")),
+    UniqueConstraint("database_id", "position", name="uq_business_formula_position"),
+)
+
+# The stored values of a text column, or of one key of a JSON column, each with
+# its agreed spelling.
+business_value_dictionary = Table(
+    "business_value_dictionary",
+    METADATA,
+    Column(
+        "column_id",
+        Text,
+        ForeignKey(catalog_column.c.id, ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    # "shipping.status" inside a JSON column, '' for the column itself.
+    Column("json_path", Text, primary_key=True, server_default=text("''")),
+    # The same text is stored with different case or spaces.
+    Column("untidy", Boolean, nullable=False, server_default=text("false")),
+    # [{"value": agreed, "also": [tidied texts with the same meaning], "rows": n}]
+    Column("entries", JSONB, nullable=False),
+)
+
 column__semantic_fk = Table(
     "column__semantic_fk",
     METADATA,
@@ -2005,6 +2052,8 @@ __all__ = [
     "column__join",
     "column__union",
     "VIEWS",
+    "business_formula",
+    "business_value_dictionary",
     "join_path_edge",
     "JOIN_PATH_EDGE_VIEW_SQL",
     "DROP_JOIN_PATH_EDGE_VIEW_SQL",

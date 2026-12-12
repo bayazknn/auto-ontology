@@ -71,6 +71,8 @@ dependencies = [
 
 [project.optional-dependencies]
 kumo = ["kumo-relational-client[relational]>=1.0.0,<2"]
+# Join paths for fetch mode, from a Neo4j with the Graph Data Science plugin.
+graph = ["neo4j>=6.4.1,<7"]
 fabric = [
     "azure-identity>=1.27.0",
     "pyodbc>=5.3.0",

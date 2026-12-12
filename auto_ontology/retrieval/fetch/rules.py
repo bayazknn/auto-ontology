@@ -16,6 +16,7 @@ import re
 from sqlglot import exp
 
 from auto_ontology.retrieval.fetch.catalog import FetchCatalog
+from auto_ontology.retrieval.fetch.contract import FetchJoin, JoinPath, JoinStep
 from auto_ontology.retrieval.fetch.structure import (
     FetchStructure,
     from_tables,
@@ -137,3 +138,56 @@ def name_issues(structure: FetchStructure, catalog: FetchCatalog) -> list[str]:
                 "reports or filters by it."
             )
     return list(issues.values())
+
+
+#: A key that matches fewer rows than this makes an inner join worth a thought.
+_FULL = 0.995
+
+
+def join_issues(
+    structure: FetchStructure, path: JoinPath | None, described: list[str]
+) -> list[str]:
+    """Joins off the cheapest path, and inner joins that drop rows.
+
+    *described* is *path* as the model reads it.
+    """
+    if path is None:
+        return []
+    table = {s.name: s.table for s in structure.sources}
+    steps = {_step_key(s): s for s in path.steps}
+    issues, off_path = [], False
+    for join in structure.joins:
+        step = steps.get(_join_key(join, table))
+        if step is None:
+            # A key the two tables both lead to is as good as the key itself.
+            off_path = off_path or not join.verified or bool(path.via)
+            continue
+        if join.kind != "inner":
+            continue
+        share = (
+            step.left_matched if table[join.left] == step.left else step.right_matched
+        )
+        if share < _FULL:
+            issues.append(
+                f"The inner join of {join.right} keeps only {share:.0%} of the "
+                f"{join.left} rows. Use LEFT JOIN if the question is about all of "
+                f"them; keep the inner join if it needs a {join.right} record."
+            )
+    if off_path and not path.unreachable:
+        issues.append(
+            "The query does not join the tables along their keys. The shortest way "
+            "through the keys is: " + "; ".join(described) + "."
+        )
+    return issues
+
+
+def _step_key(step: JoinStep) -> frozenset[frozenset[str]]:
+    return frozenset(frozenset((k.left.lower(), k.right.lower())) for k in step.on)
+
+
+def _join_key(join: FetchJoin, table: dict[str, str]) -> frozenset[frozenset[str]]:
+    def physical(column: str) -> str:
+        name, rest = column.split(".", 1)
+        return f"{table[name]}.{rest}".lower()
+
+    return frozenset(frozenset((physical(k.left), physical(k.right))) for k in join.on)

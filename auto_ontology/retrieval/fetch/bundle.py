@@ -16,12 +16,14 @@ from auto_ontology.dal.sql_attributes import (
 from auto_ontology.dal.terms import fetch_terms_representing
 from auto_ontology.retrieval.fetch.catalog import FetchCatalog
 from auto_ontology.retrieval.fetch.contract import (
+    BusinessLayer,
     ContextBundle,
     ContextColumn,
     ContextTable,
     FetchTable,
     ForeignKey,
     GlossaryTerm,
+    JoinPath,
     KnowledgeEntry,
     SqlAttributeDefinition,
 )
@@ -73,6 +75,8 @@ def build_bundle(
     tables: list[FetchTable],
     terms: list[dict[str, Any]],
     knowledge: list[KnowledgeEntry],
+    layer: BusinessLayer | None = None,
+    path: JoinPath | None = None,
 ) -> ContextBundle:
     return ContextBundle(
         database=database,
@@ -80,6 +84,8 @@ def build_bundle(
         foreign_keys=_foreign_keys(catalog, tables),
         definitions=_definitions(terms),
         external_knowledge=knowledge,
+        business_layer=layer or BusinessLayer(),
+        join_path=path,
     )
 
 
@@ -131,15 +137,24 @@ def column_entries(table: str, column: dict[str, Any]) -> list[ContextColumn]:
     keys = [_json_key(name, s) for s in samples if isinstance(s, str)]
     if parsed := parse(column.get("description"), data_type):
         description = parsed.summary
-        keys = [
-            ContextColumn(
-                name=".".join([name, *key.path]),
-                type=key.type or "json",
-                description=key.meaning,
-                sample_values=_QUOTED.findall(key.values),
+        profiled = {k.name.lower(): k for k in keys if k is not None}
+        keys = []
+        for key in parsed.keys:
+            full = ".".join([name, *key.path])
+            seen = profiled.pop(full.lower(), None)
+            keys.append(
+                ContextColumn(
+                    name=seen.name if seen else full,
+                    type=key.type or "json",
+                    description=" ".join(
+                        filter(None, [key.meaning, seen and seen.description])
+                    ),
+                    unit=seen.unit if seen else None,
+                    sample_values=_QUOTED.findall(key.values)
+                    or (seen.sample_values if seen else []),
+                )
             )
-            for key in parsed.keys
-        ]
+        keys += profiled.values()
     whole = ContextColumn(name=name, type=data_type, description=description)
     return [whole, *(k for k in keys if k is not None)]
 

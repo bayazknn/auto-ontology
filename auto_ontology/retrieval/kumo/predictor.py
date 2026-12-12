@@ -23,6 +23,7 @@ import dataclasses
 import hashlib
 import logging
 import os
+import re
 import threading
 import time
 from dataclasses import dataclass
@@ -160,6 +161,37 @@ def _projection(table: dict[str, Any]) -> str:
     return ", ".join(quote_ident(name) for name in names)
 
 
+def _split_json_columns(df: pd.DataFrame) -> pd.DataFrame:
+    """Replace each JSON column by one column per key, named ``column__key``.
+
+    The graph refuses a column of objects, and one such column would refuse the
+    whole prediction. Nested objects are split the same way; lists are dropped,
+    because they have no single value per row.
+    """
+    json_columns = [
+        name
+        for name in df.columns
+        if df[name].dtype == object
+        and df[name].map(lambda cell: isinstance(cell, (dict, list))).any()
+    ]
+    if not json_columns:
+        return df
+    parts: list[pd.DataFrame | pd.Series] = []
+    for name in df.columns:
+        if name not in json_columns:
+            parts.append(df[name])
+            continue
+        cells = [cell if isinstance(cell, dict) else {} for cell in df[name]]
+        split = pd.json_normalize(cells, sep="__").set_axis(df.index)
+        lists = split.map(lambda cell: isinstance(cell, (dict, list))).any()
+        split = split.loc[:, ~lists]
+        split.columns = [
+            f"{name}__" + re.sub(r"\W+", "_", str(key)) for key in split.columns
+        ]
+        parts.append(split.loc[:, ~split.columns.duplicated()])
+    return pd.concat(parts, axis=1)
+
+
 def _load_relevant_frames(
     connectors: list[Any],
     relevant_tables: list[dict[str, Any]],
@@ -229,6 +261,7 @@ def _load_relevant_frames(
             table,
             elapsed,
         )
+        df = _split_json_columns(df)
         spend.add_table(name, df)
         frames[name] = df
         if schema:
@@ -436,6 +469,35 @@ def _path_columns(entry: dict[str, Any]) -> list[tuple[str, str]]:
     return seq
 
 
+def _orient_one_to_one(
+    graph: Any,
+    joins: set[frozenset[tuple[str, str]]],
+    pending: dict[tuple[str, str], dict[str, str]],
+) -> None:
+    """Add each one-to-one join to ``pending``, clearing the source's primary key.
+
+    Without this, the key-to-key edge makes KumoRFM refuse every prediction on the
+    graph. A source that other tables already point to keeps its key, and the join
+    is left out instead.
+    """
+    partners: dict[str, set[str]] = {}
+    pairs = [tuple(pair) for pair in pending]
+    pairs += [tuple(name for name, _ in join) for join in joins]
+    for a, b in pairs:
+        partners.setdefault(a, set()).add(b)
+        partners.setdefault(b, set()).add(a)
+    for join in sorted(sorted(join) for join in joins):
+        (dst, dst_col), (src, src_col) = sorted(
+            join, key=lambda side: (-len(partners[side[0]]), side[0])
+        )
+        if any(target == src for _, target in pending) or not key_columns(graph[dst]):
+            logger.info("kumo: left out one-to-one join %s - %s", src, dst)
+            continue
+        graph[src].primary_key = None
+        pending.setdefault((src, dst), {})[dst_col.lower()] = src_col
+        logger.info("kumo: %s joins %s one to one; cleared its primary key", src, dst)
+
+
 def _apply_join_paths(graph: Any, join_paths: list[dict[str, Any]] | None) -> int:
     """Link graph tables using the cross-table joins in the catalog join paths.
 
@@ -458,6 +520,10 @@ def _apply_join_paths(graph: Any, join_paths: list[dict[str, Any]] | None) -> in
     when it has one, which is what a sharded warehouse looks like (``ORDERS`` and
     ``PEOPLE`` both carrying ``REGION``).
 
+    A one-to-one join pairs two primary keys, and KumoRFM refuses a primary key as a
+    foreign key. The table with more join partners stays the destination, and the
+    other gives up its key (see :func:`_orient_one_to_one`).
+
     Returns the number of distinct relationships covered (added or pre-existing).
     """
     lookup = {name.lower(): name for name in graph.tables}
@@ -465,6 +531,8 @@ def _apply_join_paths(graph: Any, join_paths: list[dict[str, Any]] | None) -> in
     existing_pairs = {(e.src_table, e.dst_table) for e in graph.edges}
     # (src, dst) -> {destination key column (lowercased): source column}
     pending: dict[tuple[str, str], dict[str, str]] = {}
+    # {(table, its only key column), (table, its only key column)}
+    one_to_one: set[frozenset[tuple[str, str]]] = set()
     for entry in join_paths or []:
         seq = _path_columns(entry)
         for (a_tbl, a_col_raw), (b_tbl, b_col_raw) in zip(seq, seq[1:]):
@@ -481,6 +549,9 @@ def _apply_join_paths(graph: Any, join_paths: list[dict[str, Any]] | None) -> in
             # of that table's primary key is the destination.
             a_keys = {c.lower() for c in key_columns(a_graph)}
             b_keys = {c.lower() for c in key_columns(b_graph)}
+            if {a_col.lower()} == a_keys and {b_col.lower()} == b_keys:
+                one_to_one.add(frozenset({(a_name, a_col), (b_name, b_col)}))
+                continue
             if b_col.lower() in b_keys:
                 src, src_col, dst, dst_col = a_name, a_col, b_name, b_col
             elif a_col.lower() in a_keys:
@@ -489,6 +560,7 @@ def _apply_join_paths(graph: Any, join_paths: list[dict[str, Any]] | None) -> in
                 continue
             pending.setdefault((src, dst), {}).setdefault(dst_col.lower(), src_col)
 
+    _orient_one_to_one(graph, one_to_one, pending)
     covered = 0
     for (src, dst), mapping in pending.items():
         dst_keys = key_columns(graph[dst])

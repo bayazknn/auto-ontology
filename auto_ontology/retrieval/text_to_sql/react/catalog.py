@@ -555,7 +555,12 @@ def _column_line(
         details.append(
             _described(column["description"], column.get("description_certified"))
         )
-    if samples := _sample_values(column.get("sample_values")):
+    if jsonb_render.is_json_type(column.get("data_type")):
+        # Ingestion stores a JSON column's key paths here, not its values: with
+        # some left out, the model spends calls on finding them itself.
+        if paths := column.get("sample_values"):
+            details.append(f"keys: {', '.join(map(str, paths))}")
+    elif samples := _sample_values(column.get("sample_values")):
         details.append(f"values: {samples}")
     if column.get("format"):
         details.append(f"format: {column['format']}")

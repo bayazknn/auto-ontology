@@ -1619,3 +1619,13 @@ def test_the_flag_lets_a_column_show_its_attribute_description(
 
     assert "[certified] [attribute] Lifecycle stage of the customer." in text
     assert "Account status code." not in text
+
+
+def test_a_json_column_shows_every_key_path(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(tool.config, "catalog_clipping_enabled", lambda: True)
+    paths = [f"fees.part_{i}" for i in range(9)]
+    column = {"name": "cost", "data_type": "jsonb", "sample_values": paths}
+
+    line = tool._column_line(column, {})
+
+    assert line.endswith(f"keys: {', '.join(paths)}")

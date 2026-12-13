@@ -67,16 +67,18 @@ reference text: use a definition to find the columns its formula reads and the \
 filters it states. Do not compute it.
 
 Three more sections may come with the question:
-- business_layer: the same formulas and others the question names, with the exact \
-columns they read (table.column, then the keys inside a JSON column), and the \
+- business_layer: the same formulas and others the question names, with the columns \
+they probably read (table.column, then the keys inside a JSON column), and the \
 stored values of columns the question is about. Values listed as "also stored \
 as" mean the same: a filter on one must include them all. Where case and spaces \
 vary, compare LOWER(REGEXP_REPLACE(TRIM(x), '\\s+', ' ', 'g')).
 - join_path: the shortest way through the keys between the tables the formulas \
 read. Follow it for the tables you need and leave out those you do not.
-- checklist: the parts of the question. Before you submit, check that the result \
-has the columns for every output, and that WHERE holds its filters. Its result \
-filters, order and limit are the analyst's. The question wins where they differ."""
+- checklist: the parts of the question, as a reminder. Before you submit, check \
+that the result has the columns for every output. What a filter means comes from \
+the question and the knowledge. Result filters, order and limit are the analyst's.
+A program linked the formulas to columns by name. Check that a column is really \
+the thing the question speaks of, and when two could be, fetch both."""
 
 GREP_LINE = """\
 - grep: search all rows of a run_sql result too long to show, or read rows \

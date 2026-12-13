@@ -60,14 +60,20 @@ or JSON key below that stores it, such as orders.details.shipping.fee; meaning \
 is short and only says what a calculation must know: the unit (a fraction or a \
 percentage), the stored values the rule names, or that a missing value has a \
 meaning.
-- A quantity that another entry of the list defines is not an input, and \
-neither is a constant.
+- A quantity that another entry of the knowledge base defines is calculated, \
+not read: leave it out, also when a column has a similar name. A constant is \
+not an input either.
+- When two columns could store the same input, such as a customer's email in two \
+tables, give both as inputs of the same name and say in meaning how they differ.
 - When no column stores it, leave it out. Never guess a column.
 
 TABLES
 {tables}
 
-ENTRIES
+ALL ENTRIES OF THE KNOWLEDGE BASE
+{all_names}
+
+ENTRIES TO LINK
 {entries}"""
 
 _SAME = """\
@@ -136,6 +142,12 @@ def schema_text(tables: list[dict[str, Any]]) -> tuple[str, dict[str, str]]:
     return "\n".join(lines), names
 
 
+def _known_as(name: str) -> set[str]:
+    """``Equipment Efficiency Rating (EER)`` is also known as each of its parts."""
+    parts = [name, *re.split(r"[()]", name)]
+    return {" ".join(p.split()).casefold() for p in parts if p.strip()}
+
+
 def link_formulas(
     llm: BaseChatModel,
     database: str,
@@ -144,13 +156,16 @@ def link_formulas(
 ) -> list[dict[str, Any]]:
     """Rows of ``business_formula`` for *knowledge*."""
     shown, names = schema_text(tables)
+    all_names = "; ".join(e.name for e in knowledge)
 
     def ask(batch: list[KnowledgeEntry]) -> dict[int, list[_Input]]:
         entries = "\n".join(
             f"[{e.id}] {e.name}: {e.description} Definition: {e.definition}"
             for e in batch
         )
-        prompt = _LINK.format(database=database, tables=shown, entries=entries)
+        prompt = _LINK.format(
+            database=database, tables=shown, all_names=all_names, entries=entries
+        )
         reply = invoke_with_structured_output(llm, [HumanMessage(prompt)], FormulaLinks)
         if reply is None:
             logger.warning("No links for entries %s", [e.id for e in batch])
@@ -164,9 +179,17 @@ def link_formulas(
     rows = []
     for entry in knowledge:
         inputs, seen = [], set()
+        calculated = {
+            name
+            for e in knowledge
+            if e.id in entry.children and "calculation" in e.kind
+            for name in _known_as(e.name)
+        }
         for i in links.get(entry.id, []):
             column = names.get(i.column.strip().lower())
-            if column is None:
+            if _known_as(i.name) & calculated:
+                logger.info("[%s] %s: %s is calculated", entry.id, entry.name, i.name)
+            elif column is None:
                 logger.info("[%s] %s: no column %s", entry.id, entry.name, i.column)
             elif (i.name, column) not in seen:
                 seen.add((i.name, column))

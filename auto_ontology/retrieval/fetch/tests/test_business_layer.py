@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+from auto_ontology.retrieval.fetch import business_layer_build as build
 from auto_ontology.retrieval.fetch.business_layer import StoredLayer, spelling_issues
 from auto_ontology.retrieval.fetch.business_layer_build import agree, merge_same
 from auto_ontology.retrieval.fetch.contract import (
@@ -171,3 +172,53 @@ def test_the_columns_of_a_composite_key_are_one_edge(monkeypatch) -> None:
     assert [e["on"] for e in table_edges(both)] == [[("a", "x"), ("b", "y")]]
     both[1]["pk"] = ["x"]  # two roles, not one key
     assert len(table_edges(both)) == 2
+
+
+def test_a_quantity_another_entry_calculates_is_not_linked_to_a_column(
+    monkeypatch,
+) -> None:
+    prompts = []
+
+    def reply(_llm, messages, _schema):
+        prompts.append(messages[0].content)
+        return build.FormulaLinks.model_validate(
+            {
+                "entries": [
+                    {
+                        "id": 2,
+                        "inputs": [
+                            {"name": "EER", "column": "kit.energy"},
+                            {"name": "safety", "column": "KIT.safety"},
+                            {"name": "other", "column": "kit.made_up"},
+                        ],
+                    }
+                ]
+            }
+        )
+
+    monkeypatch.setattr(build, "invoke_with_structured_output", reply)
+    monkeypatch.setattr(
+        build,
+        "schema_text",
+        lambda _: ("", {"kit.energy": "kit.energy", "kit.safety": "kit.safety"}),
+    )
+    entries = [
+        KnowledgeEntry(
+            id=1,
+            name="Equipment Efficiency Rating (EER)",
+            description="",
+            definition="",
+            kind="calculation_knowledge",
+        ),
+        KnowledgeEntry(
+            id=2,
+            name="Safety",
+            description="",
+            definition="",
+            kind="calculation_knowledge",
+            children=[1],
+        ),
+    ]
+    rows = build.link_formulas(None, "shop", [], entries)
+    assert [i["column"] for i in rows[1]["inputs"]] == ["kit.safety"]
+    assert "Equipment Efficiency Rating (EER); Safety" in prompts[0]

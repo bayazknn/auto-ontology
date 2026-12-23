@@ -311,6 +311,31 @@ def test_a_json_column_becomes_one_entry_per_key() -> None:
     assert entries[3].description == "Format: YYYY-MM-DD."
 
 
+def test_json_keys_keep_their_meaning_when_an_attribute_summarizes_the_column() -> None:
+    entries = column_entries(
+        "returns",
+        {
+            "name": "cost",
+            "data_type": "jsonb",
+            "description": "Costs of a return.",
+            "own_description": "JSON costs.\n"
+            "disposal.method: Method used. Possible values: Landfill, Recycle.\n"
+            "carbon: REAL. Carbon footprint in kg.",
+            "sample_values": ["disposal.method", "carbon [e.g. '12.5']"],
+        },
+    )
+
+    assert [(e.name, e.description) for e in entries] == [
+        ("returns.cost", "Costs of a return."),
+        (
+            "returns.cost.disposal.method",
+            "Method used. Possible values: Landfill, Recycle",
+        ),
+        ("returns.cost.carbon", "Carbon footprint in kg"),
+    ]
+    assert entries[2].type == "REAL" and entries[2].sample_values == ["12.5"]
+
+
 def test_a_profiling_warning_is_not_a_sample_value() -> None:
     (entry,) = column_entries(
         "cases",

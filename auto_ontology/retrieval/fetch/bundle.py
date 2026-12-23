@@ -135,8 +135,11 @@ def column_entries(table: str, column: dict[str, Any]) -> list[ContextColumn]:
             )
         ]
     keys = [_json_key(name, s) for s in samples if isinstance(s, str)]
-    if parsed := parse(column.get("description"), data_type):
-        description = parsed.summary
+    # The keys are documented in the column's own description. The one shown is
+    # an attribute's one-line summary as soon as the semantic layer has one.
+    shown = parse(column.get("description"), data_type)
+    if parsed := shown or parse(column.get("own_description"), data_type):
+        description = parsed.summary if shown or not description else description
         profiled = {k.name.lower(): k for k in keys if k is not None}
         keys = []
         for key in parsed.keys:

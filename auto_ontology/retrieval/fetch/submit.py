@@ -27,6 +27,7 @@ from auto_ontology.retrieval.fetch.contract import (
     ValueDictionary,
 )
 from auto_ontology.retrieval.fetch.join_graph import join_path
+from auto_ontology.retrieval.fetch.prompts import CHECKS
 from auto_ontology.retrieval.fetch.prompts import describe_path
 from auto_ontology.retrieval.fetch.structure import (
     FetchStructure,
@@ -127,6 +128,11 @@ class FetchSubmitter:
             *unsourced,
             *spelling_issues(BusinessLayer(values=_values(database, structure)), found),
             *rules.join_issues(structure, path, describe_path(path) if path else []),
+            *(
+                _unstored_values(connector, structure, dialect)
+                if "stored_values" in CHECKS.get()
+                else []
+            ),
         ]
         new = [i for i in issues if i not in self._raised]
         if new and not ctx.last_answer_attempt:
@@ -205,6 +211,52 @@ def _values(database: str, structure: FetchStructure) -> list[ValueDictionary]:
         for d in stored
         if d.column.split(".", 1)[0] == s.table
     ]
+
+
+_MAX_VALUE_CHECKS = 8
+
+
+def _unstored_values(
+    connector: SQLDatabase, structure: FetchStructure, dialect: str | None
+) -> list[str]:
+    """Conditions on one table that compare with a text no row of it has.
+
+    Each is run alone on its own table; a condition that keeps no row is
+    usually a value spelled another way than it is stored.
+    """
+    tables = {s.alias: s.table for s in structure.sources}
+    issues = []
+    for condition in structure.conditions[:_MAX_VALUE_CHECKS]:
+        aliases = {c.table for c in condition.find_all(exp.Column)}
+        if len(aliases) != 1 or not any(
+            lit.is_string for lit in condition.find_all(exp.Literal)
+        ):
+            continue
+        (alias,) = aliases
+        if alias not in tables:
+            continue
+        probe = (
+            exp.select(exp.Literal.number(1))
+            .from_(
+                exp.alias_(
+                    exp.Table(this=exp.to_identifier(tables[alias], quoted=True)),
+                    exp.to_identifier(alias, quoted=True),
+                    table=True,
+                )
+            )
+            .where(condition.copy())
+            .limit(1)
+        )
+        try:
+            found = execute_chat_sql(connector, probe.sql(dialect), kind="value check")
+        except Exception:  # noqa: BLE001 — the check only advises
+            continue
+        if found.empty:
+            issues.append(
+                f"No row of {tables[alias]} has {condition.sql(dialect)}. Look with "
+                "run_sql at how the value is stored, and filter on the stored spelling."
+            )
+    return issues
 
 
 def _count_rows(

@@ -219,6 +219,8 @@ neither the question nor the knowledge asks for."""
 
 # "strict" rules for an experiment: the request's `rules` picks them for one episode.
 RULES: ContextVar[str] = ContextVar("fetch_rules", default="default")
+# Extra checks, each switched on by its name in the request's `checks`.
+CHECKS: ContextVar[frozenset[str]] = ContextVar("fetch_checks", default=frozenset())
 
 
 def _strict(prompt: str) -> str:

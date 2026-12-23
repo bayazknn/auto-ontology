@@ -407,3 +407,65 @@ def test_only_the_strict_rules_ask_what_is_left_to_the_analyst() -> None:
         "sql",
         "filters",
     ]
+
+
+def test_a_fetch_without_a_query_submits_the_last_one_that_ran() -> None:
+    from types import SimpleNamespace
+
+    from auto_ontology.retrieval.fetch.episode import _submit_last_query
+
+    seen = []
+
+    def submitter(ctx, sql="", assumptions=None):
+        seen.append((sql, ctx.last_answer_attempt))
+        return "Accepted: 3 rows.", object()
+
+    trajectory = [
+        {
+            "role": "ai",
+            "tool_calls": [{"name": "run_sql", "args": {"sql": "SELECT 1"}}],
+        },
+        {"role": "tool", "name": "run_sql", "content": "1 row"},
+        {
+            "role": "ai",
+            "tool_calls": [{"name": "run_sql", "args": {"sql": "SELECT x"}}],
+        },
+        {"role": "tool", "name": "run_sql", "content": "Error: no column x"},
+        {"role": "ai", "content": ""},
+    ]
+    ctx = SimpleNamespace(last_answer_attempt=False)
+
+    assert _submit_last_query(ctx, submitter, trajectory) == "submitted"
+    assert seen == [("SELECT 1", True)]
+    assert _submit_last_query(ctx, submitter, trajectory[2:]) is None
+
+
+def test_a_text_condition_no_row_has_is_raised(monkeypatch) -> None:
+    import pandas as pd
+    from sqlglot import parse_one
+
+    from auto_ontology.retrieval.fetch import submit
+    from auto_ontology.retrieval.fetch.structure import FetchStructure, Source
+
+    probes = []
+
+    def execute(connector, sql, kind=""):
+        probes.append(sql)
+        return pd.DataFrame() if "'recycling'" in sql else pd.DataFrame({"x": [1]})
+
+    monkeypatch.setattr(submit, "execute_chat_sql", execute)
+    structure = FetchStructure(
+        statement=parse_one("SELECT 1"),
+        sources=[Source("fm", "fm", "financial_management")],
+        joins=[],
+        conditions=[
+            parse_one("fm.method = 'recycling'"),
+            parse_one("fm.method = 'Recycle'"),
+            parse_one("fm.cost > 5"),
+        ],
+    )
+
+    issues = submit._unstored_values(None, structure, "postgres")
+
+    assert len(probes) == 2 and '"financial_management" AS "fm"' in probes[0]
+    assert len(issues) == 1 and "'recycling'" in issues[0]

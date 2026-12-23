@@ -38,7 +38,7 @@ from auto_ontology.retrieval.fetch.contract import (
     Usage,
 )
 from auto_ontology.retrieval.fetch.join_graph import join_path
-from auto_ontology.retrieval.fetch.prompts import RULES
+from auto_ontology.retrieval.fetch.prompts import CHECKS, RULES
 from auto_ontology.retrieval.fetch.prompts import describe_path, user_message
 from auto_ontology.retrieval.fetch.structure import Source
 from auto_ontology.retrieval.fetch.submit import FetchSubmitter
@@ -78,9 +78,11 @@ def run_fetch(
 ) -> FetchResponse:
     """Blocking: an episode takes as long as its model calls and queries."""
     token = RULES.set(request.rules)
+    checks = CHECKS.set(frozenset(request.checks))
     try:
         return _run_fetch(request, connector, llm)
     finally:
+        CHECKS.reset(checks)
         RULES.reset(token)
 
 
@@ -114,8 +116,11 @@ def _run_fetch(
         mode=EpisodeMode.FETCH,
     )
     logger.info("Fetch ended (%s) after %d calls", result.reason, result.tool_calls)
+    status = result.reason
+    if submitter.accepted is None and "last_query" in CHECKS.get():
+        status = _submit_last_query(ctx, submitter, result.trajectory) or status
     fetch = FetchResult(
-        status=result.reason,
+        status=status,
         trajectory=[TrajectoryStep(**step) for step in result.trajectory],
         model=str(getattr(llm, "model", None) or getattr(llm, "model_name", "")),
         usage=counter.usage,
@@ -147,6 +152,35 @@ def _run_fetch(
         )
     fetch.seconds = round(time.monotonic() - started, 3)
     return FetchResponse(fetch=fetch, context=context)
+
+
+_HARNESS_SUBMITTED = (
+    "The fetch step ended without submitting; this is the last query it ran "
+    "without an error, submitted for it."
+)
+
+
+def _submit_last_query(
+    ctx: ToolContext, submitter: FetchSubmitter, trajectory: list[dict[str, Any]]
+) -> str | None:
+    """Submit the last query the episode ran cleanly, when it ended without one.
+
+    "submitted" when that query is accepted. The checks that only advise are
+    skipped, as on the model's own last call.
+    """
+    for i in range(len(trajectory) - 1, -1, -1):
+        step = trajectory[i]
+        calls = [c for c in step.get("tool_calls") or [] if c.get("name") == "run_sql"]
+        reply = trajectory[i + 1] if i + 1 < len(trajectory) else {}
+        if not calls or str(reply.get("content", "")).startswith(("Error", "Not ")):
+            continue
+        sql = str((calls[-1].get("args") or {}).get("sql") or "")
+        if not sql.strip():
+            continue
+        ctx.last_answer_attempt = True
+        _, submission = submitter(ctx, sql=sql, assumptions=[_HARNESS_SUBMITTED])
+        return "submitted" if submission is not None else None
+    return None
 
 
 def _agreed(

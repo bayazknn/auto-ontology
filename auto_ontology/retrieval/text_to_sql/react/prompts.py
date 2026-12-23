@@ -1008,7 +1008,7 @@ def _mode_tools(
     if mode == EpisodeMode.PREDICT:
         return [PREDICT_TOOL] if last_turn else [RETRIEVE_TOOL, PREDICT_TOOL]
     if mode == EpisodeMode.FETCH:
-        submit_fetch = fetch_prompts.SUBMIT_FETCH_TOOL
+        submit_fetch = fetch_prompts.submit_fetch_tool()
         if last_turn:
             return [submit_fetch]
         grep = [GREP_TOOL] if config.grep_enabled() else []

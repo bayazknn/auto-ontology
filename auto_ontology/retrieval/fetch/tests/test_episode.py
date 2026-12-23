@@ -375,3 +375,35 @@ def test_usage_adds_what_the_provider_charged_on_the_users_own_key() -> None:
         "output_tokens": 4,
         "cost_usd": 0.5,
     }
+
+
+def test_strict_rules_change_only_the_joins_row_conditions_and_missing_values() -> None:
+    from auto_ontology.retrieval.fetch import prompts
+
+    default = prompts.system_prompt("postgres", grep=False)
+    token = prompts.RULES.set("strict")
+    try:
+        strict = prompts.system_prompt("postgres", grep=False)
+    finally:
+        prompts.RULES.reset(token)
+
+    assert "Use LEFT JOIN only when the question asks for every item" in strict
+    assert "belongs in WHERE too" in strict and "col IS NOT NULL" in strict
+    assert "a score over 80" in default and "a score over 80" not in strict
+    assert prompts.system_prompt("postgres", grep=False) == default
+
+
+def test_only_the_strict_rules_ask_what_is_left_to_the_analyst() -> None:
+    from auto_ontology.retrieval.fetch import prompts
+
+    assert "left_to_analyst" not in str(prompts.submit_fetch_tool())
+    token = prompts.RULES.set("strict")
+    try:
+        tool = prompts.submit_fetch_tool()
+    finally:
+        prompts.RULES.reset(token)
+    assert "left_to_analyst" in tool["function"]["parameters"]["required"]
+    assert prompts.SUBMIT_FETCH_TOOL["function"]["parameters"]["required"] == [
+        "sql",
+        "filters",
+    ]

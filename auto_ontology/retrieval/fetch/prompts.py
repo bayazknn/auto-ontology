@@ -9,6 +9,8 @@ Imports nothing from the ReAct package, which reads its fetch texts from here.
 
 from __future__ import annotations
 
+from contextvars import ContextVar
+
 from auto_ontology.retrieval.fetch.contract import (
     Checklist,
     JoinPath,
@@ -146,15 +148,93 @@ SUBMIT_FETCH_TOOL = {
     },
 }
 
+_LEFT_TO_ANALYST = {
+    "type": "array",
+    "items": {"type": "string"},
+    "description": (
+        "Every condition, order and limit of the question or of a knowledge "
+        "definition it uses that the SQL does not apply, one per item, written so "
+        "it can be applied as it stands, with its threshold and the column or "
+        "formula it reads: 'keep months whose average Audit Finding Severity [12] "
+        "is over 0.5'. The analyst works through this list. Empty when the SQL "
+        "applies everything."
+    ),
+}
+
+
+def submit_fetch_tool() -> dict:
+    """``submit_fetch``; with the strict rules it also asks what is left to the analyst."""
+    if RULES.get() != "strict":
+        return SUBMIT_FETCH_TOOL
+    function = SUBMIT_FETCH_TOOL["function"]
+    parameters = function["parameters"]
+    properties = {**parameters["properties"], "left_to_analyst": _LEFT_TO_ANALYST}
+    return {
+        "type": "function",
+        "function": {
+            **function,
+            "parameters": {
+                **parameters,
+                "properties": properties,
+                "required": [*parameters["required"], "left_to_analyst"],
+            },
+        },
+    }
+
+
 NUDGE = "Call a tool: retrieve, run_sql, or submit_fetch with your final query."
 LAST_CALL = "No tool calls left. Call submit_fetch now with your best query."
 OUT_OF_CALLS = "No tool calls left; call submit_fetch."
 
 
+_LEFT_JOIN = """\
+Use LEFT JOIN \
+when a row without a match still counts in the answer."""
+_LEFT_JOIN_STRICT = """\
+Use an inner \
+JOIN. Use LEFT JOIN only when the question asks for every item, also those with \
+no match in the other table ("all customers, also those without orders"), or \
+counts the items without a match."""
+_ROW_FILTERS = """\
+- Leave out conditions on a calculated result ("above the average", "the top \
+5", "a score over 80", "groups with at least 3"). The analyst applies them, and \
+needs the rows they would remove. Mention them in assumptions."""
+_ROW_FILTERS_STRICT = """\
+- A condition on a calculation of the row's own values belongs in WHERE too: a \
+score of two columns over a threshold, a ratio under a limit, days between two \
+dates over 30. Write the calculation in WHERE; the SELECT list still calculates \
+nothing.
+- Leave out only conditions on several rows: an aggregate ("above the average", \
+"groups with at least 3", "a total over 1000") or a rank ("the top 5"). The \
+analyst applies them, and needs the rows they would remove. List each one in \
+left_to_analyst."""
+_MISSING = """\
+- Do not drop rows because a value is missing; the analyst decides that. Add no \
+filter that neither the question nor the knowledge asks for."""
+_MISSING_STRICT = """\
+- When a formula or condition the question uses reads a value, drop the rows \
+where it is missing (col IS NOT NULL), unless the question asks for every item \
+or the knowledge says what a missing value means. Add no other filter that \
+neither the question nor the knowledge asks for."""
+
+# "strict" rules for an experiment: the request's `rules` picks them for one episode.
+RULES: ContextVar[str] = ContextVar("fetch_rules", default="default")
+
+
+def _strict(prompt: str) -> str:
+    for old, new in (
+        (_LEFT_JOIN, _LEFT_JOIN_STRICT),
+        (_ROW_FILTERS, _ROW_FILTERS_STRICT),
+        (_MISSING, _MISSING_STRICT),
+    ):
+        assert old in prompt, old
+        prompt = prompt.replace(old, new)
+    return prompt
+
+
 def system_prompt(dialect: str | None, grep: bool) -> str:
-    return SYSTEM_PROMPT.format(
-        dialect=dialect or "SQL", grep=GREP_LINE if grep else ""
-    )
+    prompt = _strict(SYSTEM_PROMPT) if RULES.get() == "strict" else SYSTEM_PROMPT
+    return prompt.format(dialect=dialect or "SQL", grep=GREP_LINE if grep else "")
 
 
 def _entry(entry: KnowledgeEntry) -> str:

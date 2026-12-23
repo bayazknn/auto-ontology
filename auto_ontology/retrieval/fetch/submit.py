@@ -65,6 +65,7 @@ class AcceptedFetch:
     assumptions: list[str]
     warnings: list[str]
     path: JoinPath | None = None
+    left_to_analyst: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -87,6 +88,7 @@ class FetchSubmitter:
         sql: str = "",
         filters: list[dict[str, Any]] | None = None,
         assumptions: list[str] | str | None = None,
+        left_to_analyst: list[str] | str | None = None,
     ) -> tuple[str, Submission | None]:
         sql = (sql or "").strip().rstrip(";")
         if not sql:
@@ -150,6 +152,16 @@ class FetchSubmitter:
             catalog=catalog,
             filters=found,
             assumptions=[a for a in map(str, assumptions or []) if a.strip()],
+            left_to_analyst=[
+                a
+                for a in map(
+                    str,
+                    [left_to_analyst]
+                    if isinstance(left_to_analyst, str)
+                    else left_to_analyst or [],
+                )
+                if a.strip()
+            ],
             warnings=issues,
             path=path,
         )

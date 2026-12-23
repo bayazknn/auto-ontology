@@ -38,6 +38,7 @@ from auto_ontology.retrieval.fetch.contract import (
     Usage,
 )
 from auto_ontology.retrieval.fetch.join_graph import join_path
+from auto_ontology.retrieval.fetch.prompts import RULES
 from auto_ontology.retrieval.fetch.prompts import describe_path, user_message
 from auto_ontology.retrieval.fetch.structure import Source
 from auto_ontology.retrieval.fetch.submit import FetchSubmitter
@@ -76,6 +77,16 @@ def run_fetch(
     request: FetchRequest, connector: SQLDatabase, llm: BaseChatModel
 ) -> FetchResponse:
     """Blocking: an episode takes as long as its model calls and queries."""
+    token = RULES.set(request.rules)
+    try:
+        return _run_fetch(request, connector, llm)
+    finally:
+        RULES.reset(token)
+
+
+def _run_fetch(
+    request: FetchRequest, connector: SQLDatabase, llm: BaseChatModel
+) -> FetchResponse:
     started = time.monotonic()
     submitter = FetchSubmitter({e.id for e in request.external_knowledge})
     ctx = ToolContext(
@@ -118,6 +129,7 @@ def run_fetch(
         fetch.joins = accepted.structure.joins
         fetch.filters = accepted.filters
         fetch.assumptions = accepted.assumptions
+        fetch.left_to_analyst = accepted.left_to_analyst
         fetch.warnings = accepted.warnings
         context = build_bundle(
             request.database,

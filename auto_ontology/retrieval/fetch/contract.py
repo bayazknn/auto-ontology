@@ -74,6 +74,7 @@ class FetchRequest(_Contract):
     external_knowledge: list[KnowledgeEntry] = []
     checklist: Checklist | None = None
     refetch: RefetchHint | None = None
+    rules: Literal["default", "strict"] = "default"
 
 
 class TableRef(_Contract):
@@ -168,6 +169,7 @@ class FetchResult(_Contract):
     joins: list[FetchJoin] = []
     filters: list[FetchFilter] = []
     assumptions: list[str] = []
+    left_to_analyst: list[str] = []
     warnings: list[str] = []
     trajectory: list[TrajectoryStep] = []
     model: str = ""

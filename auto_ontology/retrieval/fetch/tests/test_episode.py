@@ -377,7 +377,7 @@ def test_usage_adds_what_the_provider_charged_on_the_users_own_key() -> None:
     }
 
 
-def test_strict_rules_change_only_the_joins_row_conditions_and_missing_values() -> None:
+def test_strict_rules_change_only_the_joins_and_row_conditions() -> None:
     from auto_ontology.retrieval.fetch import prompts
 
     default = prompts.system_prompt("postgres", grep=False)
@@ -388,7 +388,7 @@ def test_strict_rules_change_only_the_joins_row_conditions_and_missing_values() 
         prompts.RULES.reset(token)
 
     assert "Use LEFT JOIN only when the question asks for every item" in strict
-    assert "belongs in WHERE too" in strict and "col IS NOT NULL" in strict
+    assert "belongs in WHERE too" in strict and "col IS NOT NULL" not in strict
     assert "a score over 80" in default and "a score over 80" not in strict
     assert prompts.system_prompt("postgres", grep=False) == default
 

@@ -225,7 +225,7 @@ def _strict(prompt: str) -> str:
     for old, new in (
         (_LEFT_JOIN, _LEFT_JOIN_STRICT),
         (_ROW_FILTERS, _ROW_FILTERS_STRICT),
-        (_MISSING, _MISSING_STRICT),
+        # Dropping rows that miss a value lost 3 tasks and gained none (2026-12-24).
     ):
         assert old in prompt, old
         prompt = prompt.replace(old, new)

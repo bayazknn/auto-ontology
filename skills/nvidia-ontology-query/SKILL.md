@@ -96,8 +96,8 @@ repository `mcp/README.md` and `docs/mcp.md`.
 
 When MCP is unavailable, public clients call the authenticated **Next.js
 gateway**, not FastAPI
-`:3001`. FastAPI trusts the `x-auto-ontology-user-id` header without checking
-it, so a caller could act as any user. Never call `:3001` from a client or
+`:3101`. FastAPI trusts the `x-auto-ontology-user-id` header without checking
+it, so a caller could act as any user. Never call `:3101` from a client or
 partner app, with or without that header; send every request through the
 gateway.
 

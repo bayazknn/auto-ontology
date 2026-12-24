@@ -14,6 +14,7 @@ import uvicorn
 from auto_ontology.env import load_env
 
 import logging
+import os
 
 logging.basicConfig(
     level=logging.INFO,
@@ -87,8 +88,8 @@ def create_app() -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[
-            "http://127.0.0.1:3000",
-            "http://localhost:3000",
+            "http://127.0.0.1:3100",
+            "http://localhost:3100",
         ],
         allow_credentials=True,
         allow_methods=["*"],
@@ -132,7 +133,7 @@ def main() -> None:
     uvicorn.run(
         app,
         host="0.0.0.0",
-        port=3001,
+        port=int(os.environ.get("BACKEND_PORT", "3101")),
         log_config=None,
     )
 

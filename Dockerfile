@@ -11,7 +11,7 @@
 #
 # Run:
 #
-#   docker run --rm -p 3001:3001 --env-file .env auto-ontology:latest
+#   docker run --rm -p 3101:3001 --env-file .env auto-ontology:latest
 #
 # Microsoft Fabric connector (off by default):
 #
@@ -86,7 +86,9 @@ FROM $BASE_IMG:$BASE_IMG_TAG AS runtime
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/opt/venv/bin:${PATH}" \
-    PORT=3001
+    PORT=3001 \
+    BACKEND_PORT=3001 \
+    INGESTION_PORT=3002
 
 # The pinned base image predates later Ubuntu security fixes (libssl3, gpgv,
 # ...), so apply them before installing anything on top.

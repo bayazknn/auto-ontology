@@ -28,8 +28,8 @@
     },
     {
       "id": "setup-eval-003-auth-secret-cookies",
-      "prompt": "After I restarted docker compose the Auto Ontology UI at localhost:3000 loads but the left navigation is missing.",
-      "expected_output": "Stale Better Auth session cookie, typically after AUTH_SECRET changed or the database was reset. Clear site data for localhost:3000 or delete better-auth.session_token and sign in again. This is not a compose or frontend-build failure.",
+      "prompt": "After I restarted docker compose the Auto Ontology UI at localhost:3100 loads but the left navigation is missing.",
+      "expected_output": "Stale Better Auth session cookie, typically after AUTH_SECRET changed or the database was reset. Clear site data for localhost:3100 or delete better-auth.session_token and sign in again. This is not a compose or frontend-build failure.",
       "assertions": [
         "Identifies a stale Better Auth cookie / AUTH_SECRET change",
         "Tells the user to clear site data or better-auth.session_token and sign in again",
@@ -56,7 +56,7 @@
       "expected_output": "Do not reinstall. Point AUTO_ONTOLOGY_API_URL at the web app and run auto-ontology-mcp (uvx from the mcp subdirectory). Confirm GET $AUTO_ONTOLOGY_API_URL/.well-known/oauth-authorization-server returns 200. Client config uses the /mcp suffix; the user signs in; no token on the MCP server.",
       "assertions": [
         "Does not run docker compose or setup_env.sh",
-        "Sets AUTO_ONTOLOGY_API_URL to the web app URL, not FastAPI :3001",
+        "Sets AUTO_ONTOLOGY_API_URL to the web app URL, not FastAPI :3101",
         "Checks OAuth discovery returns 200",
         "Does not configure a server-side API token on auto-ontology-mcp"
       ],
@@ -113,7 +113,7 @@
     {
       "id": "setup-eval-010-helm-install",
       "prompt": "Install Auto Ontology 1.0.0 on our Kubernetes cluster. I have kubectl and helm access and a NIM API key.",
-      "expected_output": "Use the published Helm chart from DEPLOYMENT.md: helm fetch https://helm.ngc.nvidia.com/nvidia/charts/auto-ontology-1.0.0.tgz, then helm install -f with a values file the user creates containing defaultModelsApiKey, postgresPassword, adminEmail and adminPassword (required, or the install fails), and optionally connectionStrings; secrets are not passed with --set. Set appUrl to the origin users will browse to unless they use kubectl port-forward svc/frontend 3000:3000. The user sets the secret values themselves rather than pasting them into the conversation. Do not use dev_tools/setup_env.sh or build images.",
+      "expected_output": "Use the published Helm chart from DEPLOYMENT.md: helm fetch https://helm.ngc.nvidia.com/nvidia/charts/auto-ontology-1.0.0.tgz, then helm install -f with a values file the user creates containing defaultModelsApiKey, postgresPassword, adminEmail and adminPassword (required, or the install fails), and optionally connectionStrings; secrets are not passed with --set. Set appUrl to the origin users will browse to unless they use kubectl port-forward svc/frontend 3100:3000. The user sets the secret values themselves rather than pasting them into the conversation. Do not use dev_tools/setup_env.sh or build images.",
       "assertions": [
         "Uses the published Helm chart rather than dev_tools/setup_env.sh or docker compose",
         "Includes adminEmail and adminPassword in the install",

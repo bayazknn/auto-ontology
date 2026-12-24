@@ -102,10 +102,10 @@ nothing in the protocol would reveal it.
 
 ## Pointing at an Auto-Ontology on your own machine
 
-Only `AUTO_ONTOLOGY_API_URL` changes. For the Docker stack the web app is on `:3000`:
+Only `AUTO_ONTOLOGY_API_URL` changes. For the Docker stack the web app is on `:3100`:
 
 ```sh
-AUTO_ONTOLOGY_API_URL=http://localhost:3000 auto-ontology-mcp
+AUTO_ONTOLOGY_API_URL=http://localhost:3100 auto-ontology-mcp
 ```
 
 Sign-in needs an Auto-Ontology new enough to be an authorization server, which an
@@ -176,7 +176,7 @@ under `unverified` and the verdict stands on what could be checked.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `AUTO_ONTOLOGY_API_URL` | `http://localhost:3000` | Base URL of the Auto-Ontology web app. |
+| `AUTO_ONTOLOGY_API_URL` | `http://localhost:3100` | Base URL of the Auto-Ontology web app. |
 | `AUTO_ONTOLOGY_MCP_PUBLIC_URL` | `http://localhost:3003` | Public MCP origin, without `/mcp`. The frontend must receive the same value so issued tokens have the resource URL clients use. |
 
 Rarely needed: `AUTO_ONTOLOGY_MCP_HOST` and `AUTO_ONTOLOGY_MCP_PORT` (bind address and port, default

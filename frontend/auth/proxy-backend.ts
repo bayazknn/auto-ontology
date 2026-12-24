@@ -15,7 +15,7 @@
 
 import { buildInternalIdentityHeaders } from '@/lib/internalIdentity';
 
-const PYTHON_API_URL = process.env.PYTHON_API_URL ?? 'http://127.0.0.1:3001';
+const PYTHON_API_URL = process.env.PYTHON_API_URL ?? 'http://127.0.0.1:3101';
 
 /**
  * What every proxied answer is allowed to be kept in, which is nothing shared.

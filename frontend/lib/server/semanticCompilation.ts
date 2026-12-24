@@ -2,7 +2,7 @@
 // All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-const PYTHON_API_URL = process.env.PYTHON_API_URL ?? 'http://127.0.0.1:3001';
+const PYTHON_API_URL = process.env.PYTHON_API_URL ?? 'http://127.0.0.1:3101';
 
 /**
  * Kick off a compilation run now; the ingestion service also starts its

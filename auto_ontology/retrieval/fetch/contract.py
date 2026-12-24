@@ -84,6 +84,7 @@ class FetchRequest(_Contract):
             "other_tables",
         ]
     ] = []
+    instructions: list[str] = []
 
 
 class TableRef(_Contract):

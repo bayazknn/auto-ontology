@@ -26,6 +26,7 @@ from auto_ontology.retrieval.fetch.contract import (
     RefetchHint,
     TableRef,
 )
+from auto_ontology.retrieval.fetch.prompts import user_message
 from auto_ontology.retrieval.fetch.structure import Source
 from auto_ontology.retrieval.fetch.tests.fakes import table
 from auto_ontology.retrieval.text_to_sql.react import empty_result, loop
@@ -497,3 +498,11 @@ def test_a_text_condition_no_row_has_is_raised(monkeypatch) -> None:
 
     assert len(probes) == 2 and '"financial_management" AS "fm"' in probes[0]
     assert len(issues) == 1 and "'recycling'" in issues[0]
+
+
+def test_the_callers_instructions_have_their_own_section() -> None:
+    order = "Divide discount by 100 before you use it."
+    text = user_message("How many loaves?", instructions=[order])
+    assert f"analyst calculates.\n- {order}\n</instructions>" in text
+    assert "<instructions>" not in user_message("How many loaves?", instructions=[])
+    assert FetchRequest(question="q", database="d").instructions == []

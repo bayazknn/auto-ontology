@@ -2848,6 +2848,14 @@
             "title": "External Knowledge",
             "type": "array"
           },
+          "instructions": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Instructions",
+            "type": "array"
+          },
           "question": {
             "minLength": 1,
             "title": "Question",

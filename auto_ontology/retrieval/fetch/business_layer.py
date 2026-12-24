@@ -12,11 +12,14 @@ stored texts mean the same, and the spelling to show. Both are built by
 
 from __future__ import annotations
 
+import json
 import logging
+import os
 import re
 import unicodedata
 from collections import Counter
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from auto_ontology.dal.business_layer import fetch_formulas, fetch_value_dictionaries
@@ -55,6 +58,45 @@ def _phrase(text: str) -> str:
 _VECTORS: dict[tuple[str, tuple[str, ...]], list[list[float] | None]] = {}
 
 
+def _proposed_links(database: str) -> dict[str, Any]:
+    """The unconfirmed links `context_review` wrote; none unless switched on."""
+    folder = os.environ.get("PROPOSED_LINKS_DIR")
+    if not folder:
+        return {}
+    path = Path(folder) / f"{database}.json"
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError):
+        logger.warning("Could not read %s", path, exc_info=True)
+        return {}
+
+
+def with_proposed(
+    rows: list[dict[str, Any]], proposed: dict[str, Any]
+) -> list[dict[str, Any]]:
+    """*rows* of formulas with the links *proposed* for them, by formula name."""
+    positions = {r["name"]: r["position"] for r in rows}
+    found = []
+    for row in rows:
+        if links := proposed.get(row["name"]):
+            dropped = [(r["name"], r["column"]) for r in links.get("replaces", [])]
+            kept = [i for i in row["inputs"] if (i["name"], i["column"]) not in dropped]
+            named = {i["name"].casefold() for i in kept}
+            parts = [positions[n] for n in links["builds_on"] if n in positions]
+            row = {
+                **row,
+                "inputs": [
+                    *kept,
+                    *(i for i in links["inputs"] if i["name"].casefold() not in named),
+                ],
+                "builds_on": list(dict.fromkeys([*row["builds_on"], *parts])),
+            }
+        found.append(row)
+    return found
+
+
 @dataclass
 class StoredLayer:
     """Everything stored for one database, by physical table names."""
@@ -72,6 +114,7 @@ class StoredLayer:
             logger.warning("No business layer for %s", database, exc_info=True)
             return cls()
         names = {r["position"]: r["name"] for r in rows}
+        rows = with_proposed(rows, _proposed_links(database))
         return cls(
             [
                 Formula(
@@ -155,7 +198,10 @@ class StoredLayer:
         return found
 
     def _by_meaning(self, question: str) -> list[int]:
-        """The two formulas closest in meaning to the question; none when embedding fails."""
+        """The formulas closest in meaning to the question; none when embedding fails.
+
+        Two, or as many as ``FORMULAS_BY_MEANING`` says.
+        """
         try:
             from auto_ontology.utils.embedding import embed_texts, get_embed_params
 
@@ -169,7 +215,12 @@ class StoredLayer:
             logger.warning("Formula search by meaning failed", exc_info=True)
             return []
         vectors = {i: v for i, v in enumerate(_VECTORS[key]) if v}
-        return formula_search.by_meaning(asked, vectors) if asked and vectors else []
+        if not asked or not vectors:
+            return []
+        top = os.environ.get("FORMULAS_BY_MEANING", "")
+        return formula_search.by_meaning(
+            asked, vectors, int(top) if top.isdigit() else 2
+        )
 
     def tokens(self) -> int:
         """About how many tokens every formula takes as the fetch shows them."""

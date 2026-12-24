@@ -82,6 +82,12 @@ the question and the knowledge. Result filters, order and limit are the analyst'
 A program linked the formulas to columns by name. Check that a column is really \
 the thing the question speaks of, and when two could be, fetch both."""
 
+#: Opens the caller's notes. An order to calculate must not lead to a calculation here.
+INSTRUCTIONS = (
+    "Follow these when they apply to the question. When one says how to calculate, "
+    "use it to choose tables, columns and filters; the analyst calculates."
+)
+
 GREP_LINE = """\
 - grep: search all rows of a run_sql result too long to show, or read rows \
 past the first ones with offset.
@@ -298,12 +304,16 @@ def user_message(
     refetch: RefetchHint | None = None,
     *,
     checklist: Checklist | None = None,
+    instructions: list[str] | None = None,
     formulas: list[str] | None = None,
     values: list[str] | None = None,
     joins: list[str] | None = None,
 ) -> str:
     """The question, what is known about it, and why a fetch is repeated."""
     sections = [f"<question>\n{question.strip()}\n</question>"]
+    if instructions:
+        orders = "\n".join(f"- {i}" for i in instructions)
+        sections.append(f"<instructions>\n{INSTRUCTIONS}\n{orders}\n</instructions>")
     if knowledge:
         entries = "\n\n".join(map(_entry, knowledge))
         sections.append(f"<external_knowledge>\n{entries}\n</external_knowledge>")

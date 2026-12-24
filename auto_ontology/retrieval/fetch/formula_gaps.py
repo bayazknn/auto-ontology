@@ -165,7 +165,14 @@ def review_formulas(
                 [c.name for _, c in scored[:_MAX_SUGGESTIONS]],
                 entries,
                 _clear_column(formula["kind"], scored),
-                next((e for e in entries if _same_quantity(quantity, e)), None),
+                next(
+                    (
+                        e
+                        for e in entries
+                        if _same_quantity(quantity, e, formula["name"])
+                    ),
+                    None,
+                ),
             )
             # "number of late orders" with no such column is a count of rows.
             if gap.columns or not _COUNT_OF.match(quantity):
@@ -399,10 +406,16 @@ def _clear_column(kind: str, scored: Sequence[tuple[float, Column]]) -> str | No
     return fit[0][1].name
 
 
-def _same_quantity(quantity: str, entry: str) -> bool:
-    """Whether *entry* defines *quantity* itself, not a ratio or score of it."""
-    known = _Known.of_name(entry)
-    return not (known.name & _FORM) - set(_content(quantity))
+def _same_quantity(quantity: str, entry: str, formula: str) -> bool:
+    """Whether *entry* defines *quantity* itself.
+
+    Not when it is a ratio or score of it, nor when it is about another subject:
+    in a formula on ovens, "reliability index" is not the "Van Reliability Index".
+    """
+    known, said = _Known.of_name(entry), set(_content(quantity))
+    if known.name & _FORM - said:
+        return False
+    return known.name - _FORM <= said | set(_content(formula))
 
 
 def _closest_entries(quantity: str, names: Sequence[str]) -> list[str]:

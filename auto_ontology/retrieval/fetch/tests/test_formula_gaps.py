@@ -155,8 +155,8 @@ def _proposed(*formulas: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
 def test_a_clear_column_is_proposed_as_unconfirmed() -> None:
     grade = _formula(0, "Loaf Crust Grade", "A is best", kind="value_illustration")
-    score = _formula(1, "Bakery Score", "BS = (crust grade value) times (bake hours)")
-    links = _proposed(grade, score)["Bakery Score"]
+    score = _formula(1, "Loaf Score", "LS = (crust grade value) times (bake hours)")
+    links = _proposed(grade, score)["Loaf Score"]
     assert links["inputs"] == [
         {
             "name": "crust grade value",
@@ -198,6 +198,14 @@ def test_an_entry_for_a_ratio_of_the_quantity_is_not_that_quantity() -> None:
         _formula(1, "Waste", "W = (flour cost) times 2"),
     )["Waste"]
     assert links["builds_on"] == []
+
+
+def test_an_entry_on_another_subject_is_not_proposed() -> None:
+    crust = _formula(0, "Pizza Crust Grade", "A is best", kind="value_illustration")
+    score = _formula(1, "Loaf Score", "LS = (crust grade) times (bake hours)")
+    links = _proposed(crust, score)["Loaf Score"]
+    assert links["builds_on"] == []
+    assert "see" not in links["inputs"][0]["meaning"]
 
 
 def test_review_reports_and_goes_on_after_a_bad_table() -> None:

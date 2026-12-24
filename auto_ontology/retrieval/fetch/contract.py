@@ -76,7 +76,13 @@ class FetchRequest(_Contract):
     refetch: RefetchHint | None = None
     rules: Literal["default", "strict"] = "default"
     checks: list[
-        Literal["stored_values", "last_query", "search_formulas", "all_formulas"]
+        Literal[
+            "stored_values",
+            "last_query",
+            "search_formulas",
+            "all_formulas",
+            "other_tables",
+        ]
     ] = []
 
 
@@ -280,6 +286,15 @@ class JoinPath(_Contract):
     unreachable: list[str] = []
 
 
+class OtherTable(_Contract):
+    """A table of the database that the fetch did not read."""
+
+    table: str
+    description: str = ""
+    linked: bool = False
+    columns: list[str] = []
+
+
 class ContextBundle(_Contract):
     """What the catalog and the semantic layer say about the fetched tables."""
 
@@ -290,6 +305,7 @@ class ContextBundle(_Contract):
     external_knowledge: list[KnowledgeEntry] = []
     business_layer: BusinessLayer = BusinessLayer()
     join_path: JoinPath | None = None
+    other_tables: list[OtherTable] = []
 
 
 class FetchResponse(_Contract):

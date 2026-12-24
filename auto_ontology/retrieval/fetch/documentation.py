@@ -63,8 +63,13 @@ def split(text: str | None) -> Described:
 
 
 def stored(column: Mapping[str, Any]) -> str:
-    """The column's own description, not its semantic attribute's."""
-    return column.get("own_description") or column.get("description") or ""
+    """The column's own description, also when it is blank.
+
+    ``description`` may then hold its semantic attribute's text, which must not
+    be written into the column.
+    """
+    key = "own_description" if "own_description" in column else "description"
+    return column.get(key) or ""
 
 
 def split_keys(text: str) -> tuple[str, dict[str, str]]:
@@ -116,9 +121,9 @@ def plan(
     what an earlier run stored as documented stays unless it says otherwise.
     *drafts*, by column and key path, are texts a model wrote knowing the
     documentation, and replace the drafts of the columns they name. Without
-    them, a stored draft for a key documented only now is left out: it was
-    written without that text and may contradict it. A description certified in
-    the UI is a person's decision and is never changed.
+    them the stored drafts stay behind the documentation: either can be the
+    wrong one, so the reader gets both. A description certified in the UI is a
+    person's decision and is never changed.
     """
     given = {n: " ".join(t.split()) for n, t in documentation.items()}
     by_name = {n.lower(): t for n, t in given.items()}
@@ -168,12 +173,9 @@ def _json(
     known = {p.lower() for p in paths}
     lines = []
     for path in [*paths, *(p for p in documented if p.lower() not in known)]:
-        old = split(keys.get(path))
         text = _beside(by_path.get(path.lower(), ""), keys.get(path, ""))
         if drafts is not None:
             text = Described(text.documented, " ".join(drafts.get(path, "").split()))
-        elif text.documented and not old.documented:
-            text = Described(text.documented)
         if str(text):
             lines.append(f"{path}: {text}")
     first = str(_beside(first_line, summary)) or "JSON object."

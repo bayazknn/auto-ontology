@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from auto_ontology.retrieval.fetch import business_layer_build as build
 from auto_ontology.retrieval.fetch.business_layer import StoredLayer, spelling_issues
 from auto_ontology.retrieval.fetch.business_layer_build import agree, merge_same
@@ -32,6 +34,21 @@ STATUS = ValueDictionary(
         ColumnValue(value="Closed", rows=4),
     ],
 )
+
+
+@pytest.fixture(autouse=True)
+def _no_embeddings(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests make no network calls: the search by meaning fails unless a test gives vectors."""
+    from auto_ontology.retrieval.fetch import business_layer
+    from auto_ontology.utils import embedding
+
+    def fail(*_args: object, **_kw: object) -> None:
+        raise RuntimeError("no network in tests")
+
+    monkeypatch.setattr(embedding, "embed_texts", fail)
+    monkeypatch.setattr(business_layer, "_VECTORS", {})
+
+
 LAYER = StoredLayer(
     [
         Formula(
@@ -249,3 +266,34 @@ def test_a_short_list_is_sent_whole_when_the_request_brings_none() -> None:
     assert [f.name for f in LAYER.formulas_for("Q?", [entry], all_up_to=10_000)] == [
         "Churn"
     ]
+
+
+def test_the_search_adds_the_formula_closest_in_meaning(monkeypatch) -> None:
+    from auto_ontology.retrieval.fetch import business_layer
+    from auto_ontology.utils import embedding
+
+    def embed(texts, params, input_type):
+        return [
+            [1.0, 0.0] if "Churn" in t or "lose" in t else [0.0, 1.0] for t in texts
+        ]
+
+    monkeypatch.setattr(embedding, "embed_texts", embed)
+    monkeypatch.setattr(embedding, "get_embed_params", lambda: None)
+    monkeypatch.setattr(business_layer, "_VECTORS", {})
+    found = LAYER.formulas_for("How many customers do we lose?", [], search=True)
+    assert "Churn" in [f.name for f in found]
+
+
+def test_a_failed_embedding_leaves_the_search_by_words(monkeypatch) -> None:
+    from auto_ontology.retrieval.fetch import business_layer
+    from auto_ontology.utils import embedding
+
+    def fail(*_args, **_kw):
+        raise RuntimeError("no network")
+
+    monkeypatch.setattr(embedding, "embed_texts", fail)
+    monkeypatch.setattr(business_layer, "_VECTORS", {})
+    found = LAYER.formulas_for(
+        "Which regions earned the most net of revenue fees?", [], search=True
+    )
+    assert [f.name for f in found] == ["Net Revenue (NR)"]

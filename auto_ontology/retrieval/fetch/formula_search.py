@@ -177,3 +177,17 @@ def _idf(names: Iterable[list[str]]) -> dict[str, float]:
     counts = Counter(w for n in names for w in set(n))
     total = len(names) + 1
     return {w: math.log(total / c) + 0.5 for w, c in counts.items()}
+
+
+def by_meaning(
+    question: Sequence[float], vectors: dict[int, Sequence[float]], top: int = 2
+) -> list[int]:
+    """The *top* entries whose vectors are closest to the question's (cosine)."""
+
+    def cosine(a: Sequence[float], b: Sequence[float]) -> float:
+        dot = sum(x * y for x, y in zip(a, b, strict=True))
+        norm = math.sqrt(sum(x * x for x in a)) * math.sqrt(sum(y * y for y in b))
+        return dot / norm if norm else 0.0
+
+    ranked = sorted(vectors, key=lambda i: -cosine(question, vectors[i]))
+    return ranked[:top]

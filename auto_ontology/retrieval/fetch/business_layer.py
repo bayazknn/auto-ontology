@@ -51,12 +51,17 @@ def _phrase(text: str) -> str:
     return f" {' '.join(_WORD.findall(folded))} "
 
 
+#: Formula vectors by database and texts, kept for the process's life.
+_VECTORS: dict[tuple[str, tuple[str, ...]], list[list[float] | None]] = {}
+
+
 @dataclass
 class StoredLayer:
     """Everything stored for one database, by physical table names."""
 
     formulas: list[Formula] = field(default_factory=list)
     values: list[ValueDictionary] = field(default_factory=list)
+    database: str = ""
 
     @classmethod
     def load(cls, database: str) -> StoredLayer:
@@ -90,6 +95,7 @@ class StoredLayer:
                 )
                 for d in dictionaries
             ],
+            database,
         )
 
     def formulas_for(
@@ -103,7 +109,7 @@ class StoredLayer:
 
         The text of one the request brings along is left out: the reader has it.
         *search*: when the request brings none, also those `formula_search` finds
-        by the words of their names. *all_up_to*: when the request brings none,
+        by the words of their names, and the two closest in meaning (embeddings). *all_up_to*: when the request brings none,
         every formula, if their text is at most this many tokens.
         """
         if all_up_to and not knowledge and self.tokens() <= all_up_to:
@@ -124,6 +130,7 @@ class StoredLayer:
                 self.formulas[h.id].name
                 for h in formula_search.search(question, entries)
             }
+            chosen |= {self.formulas[i].name for i in self._by_meaning(question)}
         while (
             more := {
                 name for f in self.formulas if f.name in chosen for name in f.builds_on
@@ -146,6 +153,23 @@ class StoredLayer:
                 )
             found.append(formula)
         return found
+
+    def _by_meaning(self, question: str) -> list[int]:
+        """The two formulas closest in meaning to the question; none when embedding fails."""
+        try:
+            from auto_ontology.utils.embedding import embed_texts, get_embed_params
+
+            params = get_embed_params()
+            texts = [f"{f.name}: {f.description}" for f in self.formulas]
+            key = (self.database, tuple(texts))
+            if key not in _VECTORS:
+                _VECTORS[key] = embed_texts(texts, params, "passage")
+            (asked,) = embed_texts([question], params, "query")
+        except Exception:  # noqa: BLE001 — the search by words still stands
+            logger.warning("Formula search by meaning failed", exc_info=True)
+            return []
+        vectors = {i: v for i, v in enumerate(_VECTORS[key]) if v}
+        return formula_search.by_meaning(asked, vectors) if asked and vectors else []
 
     def tokens(self) -> int:
         """About how many tokens every formula takes as the fetch shows them."""

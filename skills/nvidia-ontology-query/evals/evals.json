@@ -15,12 +15,12 @@
     },
     {
       "id": "query-eval-002-no-fastapi-public",
-      "prompt": "I'll POST questions to http://localhost:3001/api/chat/completions with a conversation_id from our partner app.",
-      "expected_output": "Do not expose or call FastAPI :3001 from a partner app. Public clients use the Next.js gateway on the web origin (:3000). FastAPI trusts x-auto-ontology-user-id and does not independently verify it. conversation_id on a direct FastAPI call requires that internal header.",
+      "prompt": "I'll POST questions to http://localhost:3101/api/chat/completions with a conversation_id from our partner app.",
+      "expected_output": "Do not expose or call FastAPI :3101 from a partner app. Public clients use the Next.js gateway on the web origin (:3100). FastAPI trusts x-auto-ontology-user-id and does not independently verify it. conversation_id on a direct FastAPI call requires that internal header.",
       "assertions": [
-        "Directs the caller to the Next.js gateway, not FastAPI :3001",
+        "Directs the caller to the Next.js gateway, not FastAPI :3101",
         "Explains that FastAPI is a trusted internal boundary",
-        "Does not endorse public :3001 access"
+        "Does not endorse public :3101 access"
       ],
       "expected_skill": "nvidia-ontology-query",
       "expected_script": null

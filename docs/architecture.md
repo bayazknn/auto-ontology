@@ -32,11 +32,11 @@ flowchart LR
     mcpc["MCP clients: Cursor, Claude Desktop, agents"]
   end
   mcp["MCP server: read-only tools (FastMCP, port 3003)"]
-  fe["Web app, auth, API gateway (Next.js, port 3000)"]
+  fe["Web app, auth, API gateway (Next.js, port 3100)"]
   subgraph private["Private network"]
     direction TB
-    be["Backend: text-to-SQL agent, catalog and ontology APIs (FastAPI, port 3001)"]
-    ing["Ingestion and semantic compilation (FastAPI, port 3002)"]
+    be["Backend: text-to-SQL agent, catalog and ontology APIs (FastAPI, port 3101)"]
+    ing["Ingestion and semantic compilation (FastAPI, port 3102)"]
     pg[("Postgres + pgvector: app data, catalog, ontology, embeddings")]
   end
   src[("Source databases: 11 connectors")]
@@ -63,11 +63,11 @@ flowchart LR
 
 | From | To | Why |
 | --- | --- | --- |
-| Browser, REST scripts | Web app (3000) | All client traffic, authenticated by Better Auth sessions or API tokens |
-| MCP server (3003) | Web app (3000) | Calls the public API as the signed-in user (`AUTO_ONTOLOGY_API_URL`) |
-| Web app | Backend (3001) | Proxies `/api/...` and forwards the user identity (`PYTHON_API_URL`) |
+| Browser, REST scripts | Web app (3100) | All client traffic, authenticated by Better Auth sessions or API tokens |
+| MCP server (3003) | Web app (3100) | Calls the public API as the signed-in user (`AUTO_ONTOLOGY_API_URL`) |
+| Web app | Backend (3101) | Proxies `/api/...` and forwards the user identity (`PYTHON_API_URL`) |
 | Web app | Postgres | Users, sessions, settings (Prisma, `frontend` schema) |
-| Backend | Ingestion service (3002) | Triggers ingest, delete, reset, and compile (`INGESTION_SERVICE_URL`) |
+| Backend | Ingestion service (3102) | Triggers ingest, delete, reset, and compile (`INGESTION_SERVICE_URL`) |
 | Backend, ingestion service | Postgres + pgvector | Catalog, ontology, embeddings (`public` schema) |
 | Backend, ingestion service | Source databases | Answer queries; extract schemas and sample values |
 | Backend, ingestion service | Model endpoints | Every model call below |
@@ -75,8 +75,8 @@ flowchart LR
 | Backend | KumoRFM (optional) | Predictions, when the `kumo_prediction_enabled` flag is on (off by default; needs `KUMO_RFM_API_URL` to reach the service) |
 
 The MCP server isn't part of Docker Compose or the Helm chart; run it next to
-your deployment as described in [docs/mcp.md](./mcp.md). Keep ports 3001 and
-3002 on a private network: the backend trusts the identity the web app
+your deployment as described in [docs/mcp.md](./mcp.md). Keep ports 3101 and
+3102 on a private network: the backend trusts the identity the web app
 forwards, and the ingestion service has no authentication of its own.
 
 ## Generate an ontology

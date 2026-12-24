@@ -48,7 +48,7 @@ export const isLoopbackCallback = (url: URL): boolean => {
 export const isMcpClientCallback = (url: URL, requestUrl: string): boolean => {
 	if (!isLoopbackCallback(url)) return false;
 	const origin = appOrigin(requestUrl);
-	// Auto Ontology pages are also loopback in local dev (localhost:3000). Anything else
+	// Auto Ontology pages are also loopback in local dev (localhost:3100). Anything else
 	// on loopback — Cursor's :8787, Claude's ephemeral port — is the client.
 	if (!origin) return true;
 	return url.origin !== origin;

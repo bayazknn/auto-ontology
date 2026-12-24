@@ -17,9 +17,9 @@ Backend commands run from the repo root:
 
 | Command | Description |
 |---|---|
-| `uv run uvicorn auto_ontology.server.__main__:create_app --factory --reload --host 127.0.0.1 --port 3001` | Start FastAPI on :3001 with hot reload |
-| `uv run python -m auto_ontology.server` | Start FastAPI on :3001 without reload (what the container runs) |
-| `uv run python -m auto_ontology.ingestion_service` | Start the ingestion service on :3002 |
+| `uv run uvicorn auto_ontology.server.__main__:create_app --factory --reload --host 127.0.0.1 --port 3101` | Start FastAPI on :3101 with hot reload |
+| `uv run python -m auto_ontology.server` | Start FastAPI on :3101 without reload (what the container runs) |
+| `uv run python -m auto_ontology.ingestion_service` | Start the ingestion service on :3102 |
 
 The app factory is `create_app()` in `auto_ontology/server/__main__.py` — there is no
 `auto_ontology/server/main.py`.

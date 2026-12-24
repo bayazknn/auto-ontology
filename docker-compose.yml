@@ -48,7 +48,7 @@ services:
     container_name: auto-ontology
     restart: unless-stopped
     ports:
-      - "3001:3001"
+      - "${BACKEND_PORT:-3101}:3001"
     env_file:
       - .env
     environment:
@@ -56,6 +56,8 @@ services:
       # In-network port; POSTGRES_PORT in .env is the host-side mapping.
       POSTGRES_PORT: "5432"
       INGESTION_SERVICE_URL: http://ingestion-service:3002
+      # Inside the container the ports stay as they are; .env sets the host side.
+      BACKEND_PORT: "3001"
     depends_on:
       postgres:
         condition: service_started
@@ -83,7 +85,7 @@ services:
     restart: unless-stopped
     command: ["ingestion_service"]
     ports:
-      - "3002:3002"
+      - "${INGESTION_PORT:-3102}:3002"
     # The image healthcheck targets the backend (:3001/api/health/live); the
     # ingestion service serves its own on :3002. Liveness, not /health — that
     # one probes Postgres, and a container healthcheck gated on a dependency
@@ -103,6 +105,7 @@ services:
     environment:
       POSTGRES_HOST: postgres
       POSTGRES_PORT: "5432"
+      INGESTION_PORT: "3002"
     depends_on:
       postgres:
         condition: service_started
@@ -171,7 +174,7 @@ services:
     container_name: auto-ontology-frontend
     restart: unless-stopped
     ports:
-      - "3000:3000"
+      - "${FRONTEND_PORT:-3100}:3000"
     env_file:
       - .env
     environment:

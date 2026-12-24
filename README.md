@@ -56,15 +56,15 @@ Microsoft's sample sales database. You need Docker with Compose v2,
    ```dotenv
    DEFAULT_MODELS_API_KEY=nvapi-...
    AUTH_SECRET=<a long random string, e.g. from openssl rand -base64 32>
-   APP_URL=http://localhost:3000
+   APP_URL=http://localhost:3100
    POSTGRES_PASSWORD=<a new password>
    CONNECTION_STRINGS=postgresql://postgres:<the same password>@postgres:5432/wideworldimporters
    AUTO_ONTOLOGY_ADMIN_PASSWORD=<a new password>
    PGADMIN_PASSWORD=<a new password>
    ```
 
-   Compose publishes every service on the host: the web app (3000), backend
-   (3001), ingestion service (3002), pgAdmin (5050), and Postgres. Run it on a
+   Compose publishes every service on the host: the web app (3100), backend
+   (3101), ingestion service (3102), pgAdmin (5050), and Postgres. Run it on a
    trusted machine, and replace each default password before you start it.
    `.env.example` also sets an API key per model role: replace each
    `nvapi-your-api-key-here` with your key, or delete those lines so they fall
@@ -87,7 +87,7 @@ Microsoft's sample sales database. You need Docker with Compose v2,
    docker compose up -d --build
    ```
 
-4. Open <http://localhost:3000> and sign in with `AUTO_ONTOLOGY_ADMIN_EMAIL` and
+4. Open <http://localhost:3100> and sign in with `AUTO_ONTOLOGY_ADMIN_EMAIL` and
    `AUTO_ONTOLOGY_ADMIN_PASSWORD` from `.env`. Go to **Settings → Semantic
    Compilation** and turn it on. Ingestion runs at startup; compilation starts
    immediately and reports **Semantic compilation is ready** when it finishes.
@@ -137,7 +137,7 @@ Microsoft's sample sales database. You need Docker with Compose v2,
    ```
 
 If the UI loads without its left navigation after a restart, the browser is
-holding a stale session cookie. Clear site data for `localhost:3000` and sign in
+holding a stale session cookie. Clear site data for `localhost:3100` and sign in
 again. For other setup failures, see the
 [setup skill's troubleshooting guide](./skills/nvidia-ontology-setup/references/troubleshooting.md).
 
@@ -253,11 +253,11 @@ flowchart LR
     mcpc["MCP clients: Cursor, Claude Desktop, agents"]
   end
   mcp["MCP server: read-only tools (FastMCP, port 3003)"]
-  fe["Web app, auth, API gateway (Next.js, port 3000)"]
+  fe["Web app, auth, API gateway (Next.js, port 3100)"]
   subgraph private["Private network"]
     direction TB
-    be["Backend: text-to-SQL agent, catalog and ontology APIs (FastAPI, port 3001)"]
-    ing["Ingestion and semantic compilation (FastAPI, port 3002)"]
+    be["Backend: text-to-SQL agent, catalog and ontology APIs (FastAPI, port 3101)"]
+    ing["Ingestion and semantic compilation (FastAPI, port 3102)"]
     pg[("Postgres + pgvector: app data, catalog, ontology, embeddings")]
   end
   src[("Source databases: 11 connectors")]
@@ -284,16 +284,30 @@ flowchart LR
 
 | Component           | Technology                        | Role                                                                                 | Port |
 | ------------------- | --------------------------------- | ------------------------------------------------------------------------------------ | ---- |
-| Frontend            | Next.js, Better Auth, Prisma      | Web UI for chat, catalog, analytics, and settings; auth and RBAC; public API gateway | 3000 |
-| Backend             | FastAPI (Python 3.12+), LangChain | Text-to-SQL agent, catalog, ontology APIs                                            | 3001 |
-| Ingestion service   | FastAPI (Python 3.12+)            | Ingestion and semantic compilation                                                   | 3002 |
+| Frontend            | Next.js, Better Auth, Prisma      | Web UI for chat, catalog, analytics, and settings; auth and RBAC; public API gateway | 3100 |
+| Backend             | FastAPI (Python 3.12+), LangChain | Text-to-SQL agent, catalog, ontology APIs                                            | 3101 |
+| Ingestion service   | FastAPI (Python 3.12+)            | Ingestion and semantic compilation                                                   | 3102 |
 | MCP server          | FastMCP                           | Read-only agent tools over the public API                                            | 3003 |
 | Postgres + pgvector | PostgreSQL 17                     | Catalog, ontology, app data, vector store                                            | 5432 |
 | HashiCorp Vault     | Optional                          | Connection credential storage                                                        | n/a  |
 
-Browser and API clients go through the web app on port 3000, and MCP clients
+### Ports
+
+This fork moved the services off 3000 to 3002, which many other tools use too. The ports on your machine are:
+
+| Service | This fork | Upstream | Change it in `.env` |
+| --- | --- | --- | --- |
+| Web app | 3100 | 3000 | `FRONTEND_PORT` (Compose) and `APP_URL` |
+| Backend | 3101 | 3001 | `BACKEND_PORT` |
+| Ingestion service | 3102 | 3002 | `INGESTION_PORT` and `INGESTION_SERVICE_URL` |
+
+Without Docker, the web app takes its port from `next dev -p` and finds the backend at `PYTHON_API_URL` (default
+`http://127.0.0.1:3101`). Inside the containers the services still listen on 3000, 3001 and 3002, so the images and the
+Helm chart work as before. If your `.env` is older, change `APP_URL` and `INGESTION_SERVICE_URL` in it.
+
+Browser and API clients go through the web app on port 3100, and MCP clients
 through the MCP server on port 3003, which calls the same public API. Keep
-ports 3001 and 3002 on a private network: FastAPI trusts the user identity the
+ports 3101 and 3102 on a private network: FastAPI trusts the user identity the
 frontend forwards in the `x-auto-ontology-user-id` header, and the ingestion
 service's endpoints (ingest, delete, reset, compile) have no authentication of
 their own.
@@ -319,7 +333,7 @@ call runs with that user's permissions.
 Run the server against your deployment:
 
 ```bash
-AUTO_ONTOLOGY_API_URL=http://localhost:3000 \
+AUTO_ONTOLOGY_API_URL=http://localhost:3100 \
   uvx --from "git+https://github.com/NVIDIA/auto-ontology.git#subdirectory=mcp" auto-ontology-mcp
 ```
 
@@ -369,7 +383,7 @@ server-sent event stream: a `result` event carries the answer, and
 `data: [DONE]` ends the stream.
 
 ```bash
-curl -N http://localhost:3000/api/chat/completions \
+curl -N http://localhost:3100/api/chat/completions \
   -H "x-api-key: $AUTO_ONTOLOGY_API_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"question": "How many orders shipped last week?"}'
@@ -382,7 +396,7 @@ import os
 import requests
 
 response = requests.post(
-    "http://localhost:3000/api/chat/completions",
+    "http://localhost:3100/api/chat/completions",
     headers={"x-api-key": os.environ["AUTO_ONTOLOGY_API_TOKEN"]},
     json={"question": "How many orders shipped last week?"},
     stream=True,

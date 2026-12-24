@@ -8,7 +8,7 @@
 		"postinstall": "prisma generate",
 		"db:generate": "prisma generate",
 		"db:push": "prisma db push",
-		"dev": "pnpm db:push && pnpm db:generate && next dev -p 3000",
+		"dev": "pnpm db:push && pnpm db:generate && next dev -p 3100",
 		"start": "prisma db push && prisma generate && next start",
 		"build": "prisma generate && next build",
 		"lint": "eslint .",

@@ -68,10 +68,20 @@ def test_the_owners_words_come_first_and_a_second_run_changes_nothing() -> None:
     assert changed == {"loaves.crust": "Darkness. (documented) A shade."}
 
 
-def test_a_draft_written_without_the_documentation_is_left_out() -> None:
+def test_an_older_draft_stays_behind_the_documentation() -> None:
     before = _tables("An oven.\nheat: (draft) A percentage.\nfan: (draft) On or off.")
     after = _after(before, DOCS)["loaves.oven"]
-    assert "percentage" not in after and "fan: (draft) On or off." in after
+    assert "degrees. (documented) (draft) A percentage.\n" in after
+    assert "fan: (draft) On or off." in after
+
+
+def test_an_attributes_text_is_not_written_into_the_column() -> None:
+    before = _tables(description="An attribute's text.")
+    after = _after(before, DOCS)["loaves.crust"]
+    assert after == "How dark the crust is, from 1 to 5. (documented)"
+    column = {**before[0]["columns"][0], "own_description": after}
+    shown = column_entries("loaves", column)[0].description
+    assert shown == f"{after} An attribute's text."
 
 
 def test_without_documentation_nothing_is_marked() -> None:

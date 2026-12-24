@@ -91,6 +91,16 @@ def test_a_short_list_is_complete_and_a_long_one_left_out() -> None:
     assert many.values is None and many.distinct == 50
 
 
+def test_names_of_rows_are_keys() -> None:
+    def key(stored: list[Any]) -> bool:
+        return profile_values("loaf.x", "", stored)[0].key
+
+    assert key(list(range(5, 25)))
+    assert key([f"loaf {i}" for i in range(20)])
+    assert not key([i * 3 for i in range(20)])
+    assert not key(["rye", "oat"] * 10)
+
+
 def test_other_kinds() -> None:
     days = [dt.date(2024, 1, 2), dt.date(2023, 5, 1)]
     assert profile_values("a.b", "date", days)[0].min == "2023-05-01"

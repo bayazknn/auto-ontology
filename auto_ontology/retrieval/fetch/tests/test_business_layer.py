@@ -4,8 +4,13 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+from typing import Any
+
 import pytest
 
+from auto_ontology.retrieval.fetch import business_layer
 from auto_ontology.retrieval.fetch import business_layer_build as build
 from auto_ontology.retrieval.fetch.business_layer import StoredLayer, spelling_issues
 from auto_ontology.retrieval.fetch.business_layer_build import agree, merge_same
@@ -297,3 +302,42 @@ def test_a_failed_embedding_leaves_the_search_by_words(monkeypatch) -> None:
         "Which regions earned the most net of revenue fees?", [], search=True
     )
     assert [f.name for f in found] == ["Net Revenue (NR)"]
+
+
+def test_proposed_links_are_read_only_when_switched_on(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    def row(position: int, name: str, inputs: list[dict[str, str]]) -> dict[str, Any]:
+        return {
+            "position": position,
+            "name": name,
+            "kind": "calculation_knowledge",
+            "description": "",
+            "definition": "",
+            "inputs": inputs,
+            "builds_on": [],
+        }
+
+    fee = {"name": "fee", "column": "payments.fee", "meaning": ""}
+    rows = [row(4, "Net Revenue", [fee]), row(7, "Price Class", [])]
+    monkeypatch.setattr(business_layer, "fetch_formulas", lambda _: rows)
+    monkeypatch.setattr(business_layer, "fetch_value_dictionaries", lambda _: [])
+    price = {"name": "price", "column": "orders.price", "meaning": "unconfirmed"}
+    proposed = {
+        "Net Revenue": {
+            "inputs": [price, {**fee, "column": "orders.fee"}],
+            "builds_on": ["Price Class", "Gone"],
+        }
+    }
+    (tmp_path / "shop.json").write_text(json.dumps(proposed), encoding="utf-8")
+
+    monkeypatch.delenv("PROPOSED_LINKS_DIR", raising=False)
+    revenue = StoredLayer.load("shop").formulas[0]
+    assert [i.column for i in revenue.inputs] == ["payments.fee"]
+
+    monkeypatch.setenv("PROPOSED_LINKS_DIR", str(tmp_path))
+    revenue = StoredLayer.load("shop").formulas[0]
+    assert [i.column for i in revenue.inputs] == ["payments.fee", "orders.price"]
+    assert revenue.inputs[1].meaning == "unconfirmed"
+    assert revenue.builds_on == ["Price Class"]
+    assert len(StoredLayer.load("other").formulas[0].inputs) == 1

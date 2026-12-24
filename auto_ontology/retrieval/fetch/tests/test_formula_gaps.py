@@ -14,6 +14,7 @@ from auto_ontology.retrieval.fetch.context_review import review
 from auto_ontology.retrieval.fetch.formula_gaps import (
     Column,
     FormulaReview,
+    propose_links,
     quantities,
     review_formulas,
 )
@@ -146,6 +147,57 @@ def test_texts_used_as_a_number_are_reported() -> None:
         "crust grade = loaves.info.crust_grade stores texts: A, B"
     ]
     assert not ruled.text_inputs
+
+
+def _proposed(*formulas: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    return propose_links(_review(*formulas), COLUMNS)
+
+
+def test_a_clear_column_is_proposed_as_unconfirmed() -> None:
+    grade = _formula(0, "Loaf Crust Grade", "A is best", kind="value_illustration")
+    score = _formula(1, "Bakery Score", "BS = (crust grade value) times (bake hours)")
+    links = _proposed(grade, score)["Bakery Score"]
+    assert links["inputs"] == [
+        {
+            "name": "crust grade value",
+            "column": "loaves.info.crust_grade",
+            "meaning": "unconfirmed, matched by name; stores A, B; see Loaf Crust Grade",
+        },
+        {
+            "name": "bake hours",
+            "column": "ovens.bakeHours",
+            "meaning": "unconfirmed, matched by name",
+        },
+    ]
+    assert links["builds_on"] == ["Loaf Crust Grade"]
+
+
+def test_nothing_is_proposed_when_two_columns_fit_or_none_does() -> None:
+    twins = [
+        Column("a.crumb_weight", kind="number"),
+        Column("b.crumb_weight", kind="number"),
+    ]
+    formula = _formula(0, "Crumbs", "C = (crumb weight) / 2")
+    assert not propose_links(review_formulas([formula], twins), twins)
+    assert not _proposed(_formula(0, "Cakes", "C = (icing thickness) / 2"))
+
+
+def test_keys_dates_and_free_texts_are_not_proposed_to_a_calculation() -> None:
+    formula = _formula(0, "Crumbs", "C = (crumb weight) / 2")
+    for column in (
+        Column("a.crumb_weight", kind="number", key=True),
+        Column("a.crumb_weight", kind="date"),
+        Column("a.crumb_weight", kind="text"),
+    ):
+        assert not propose_links(review_formulas([formula], [column]), [column])
+
+
+def test_an_entry_for_a_ratio_of_the_quantity_is_not_that_quantity() -> None:
+    links = _proposed(
+        _formula(0, "Flour Cost Ratio", "FCR = (flour cost) / (loaf price)"),
+        _formula(1, "Waste", "W = (flour cost) times 2"),
+    )["Waste"]
+    assert links["builds_on"] == []
 
 
 def test_review_reports_and_goes_on_after_a_bad_table() -> None:

@@ -12,11 +12,14 @@ stored texts mean the same, and the spelling to show. Both are built by
 
 from __future__ import annotations
 
+import json
 import logging
+import os
 import re
 import unicodedata
 from collections import Counter
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from auto_ontology.dal.business_layer import fetch_formulas, fetch_value_dictionaries
@@ -55,6 +58,43 @@ def _phrase(text: str) -> str:
 _VECTORS: dict[tuple[str, tuple[str, ...]], list[list[float] | None]] = {}
 
 
+def _proposed_links(database: str) -> dict[str, Any]:
+    """The unconfirmed links `context_review` wrote; none unless switched on."""
+    folder = os.environ.get("PROPOSED_LINKS_DIR")
+    if not folder:
+        return {}
+    path = Path(folder) / f"{database}.json"
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError):
+        logger.warning("Could not read %s", path, exc_info=True)
+        return {}
+
+
+def with_proposed(
+    rows: list[dict[str, Any]], proposed: dict[str, Any]
+) -> list[dict[str, Any]]:
+    """*rows* of formulas with the links *proposed* for them, by formula name."""
+    positions = {r["name"]: r["position"] for r in rows}
+    found = []
+    for row in rows:
+        if links := proposed.get(row["name"]):
+            named = {i["name"].casefold() for i in row["inputs"]}
+            parts = [positions[n] for n in links["builds_on"] if n in positions]
+            row = {
+                **row,
+                "inputs": [
+                    *row["inputs"],
+                    *(i for i in links["inputs"] if i["name"].casefold() not in named),
+                ],
+                "builds_on": list(dict.fromkeys([*row["builds_on"], *parts])),
+            }
+        found.append(row)
+    return found
+
+
 @dataclass
 class StoredLayer:
     """Everything stored for one database, by physical table names."""
@@ -72,6 +112,7 @@ class StoredLayer:
             logger.warning("No business layer for %s", database, exc_info=True)
             return cls()
         names = {r["position"]: r["name"] for r in rows}
+        rows = with_proposed(rows, _proposed_links(database))
         return cls(
             [
                 Formula(

@@ -8,8 +8,8 @@
 that exist, so what it left out or made up disappears without a word. This reads
 each definition again, by rule and without a model, and lists every quantity no
 linked column, no entry it builds on and no constant accounts for, with the
-columns and entries whose words come closest. It only reports: a person or a
-later step decides.
+columns and entries whose words come closest. Where one column is clearly the
+closest and fits the data, `propose_links` offers it as an unconfirmed link.
 """
 
 from __future__ import annotations
@@ -22,10 +22,16 @@ from typing import Any
 from auto_ontology.retrieval.fetch.formula_search import words
 from auto_ontology.semantic.column_profile import name_words
 
+#: How the meaning of a link nobody checked begins.
+UNCONFIRMED = "unconfirmed"
+
 #: The share of a quantity's words an input or entry must carry to cover it.
 _COVERED = 0.6
 #: The share a column or entry must carry to be suggested.
 _SUGGESTED = 0.5
+#: A column is proposed when it scores this much, and this much above the next.
+_CLEAR = 0.8
+_MARGIN = 0.04
 _MAX_WORDS = 7
 _MAX_SUGGESTIONS = 3
 
@@ -39,7 +45,7 @@ _HOW_MUCH = frozenset(
 # Words for the form of a quantity: "operating hours" is not "operating status".
 _FORM = frozenset(
     words(
-        """rate ratio percentage level score index days day hours constant factor
+        """rate rating ratio percentage level score index days day hours constant factor
         weight type status state"""
     )
 )
@@ -100,6 +106,8 @@ class Column:
     description: str = ""
     kind: str = ""
     values: Mapping[str, int] | None = None
+    #: Row numbers or names of single rows: nothing a formula calculates with.
+    key: bool = False
 
 
 @dataclass
@@ -109,6 +117,9 @@ class Gap:
     quantity: str
     columns: list[str] = field(default_factory=list)
     entries: list[str] = field(default_factory=list)
+    #: The one column, and entry, clear enough to propose as a link.
+    proposed_column: str | None = None
+    proposed_entry: str | None = None
 
 
 @dataclass
@@ -147,10 +158,14 @@ def review_formulas(
         ):
             if " ".join(quantity.casefold().split()) in stored:
                 continue
+            scored = _score_columns(quantity, index, formula)
+            entries = _closest_entries(quantity, others)
             gap = Gap(
                 quantity,
-                _closest_columns(quantity, index, formula),
-                _closest_entries(quantity, others),
+                [c.name for _, c in scored[:_MAX_SUGGESTIONS]],
+                entries,
+                _clear_column(formula["kind"], scored),
+                next((e for e in entries if _same_quantity(quantity, e)), None),
             )
             # "number of late orders" with no such column is a count of rows.
             if gap.columns or not _COUNT_OF.match(quantity):
@@ -165,6 +180,35 @@ def review_formulas(
             )
         )
     return reviews
+
+
+def propose_links(
+    reviews: Sequence[FormulaReview], columns: Sequence[Column]
+) -> dict[str, dict[str, Any]]:
+    """The unconfirmed links of *reviews*, by formula name.
+
+    Each says so in its meaning, which is what every reader of a formula sees.
+    An entry comes along only with a column, since it has no place for the mark.
+    """
+    by_name = {c.name: c for c in columns}
+    proposed: dict[str, dict[str, Any]] = {}
+    for review in reviews:
+        for gap in review.gaps:
+            if gap.proposed_column is None:
+                continue
+            meaning = f"{UNCONFIRMED}, matched by name"
+            column = by_name[gap.proposed_column]
+            if column.kind == "text" and column.values:
+                meaning += f"; stores {', '.join(list(column.values)[:8])}"
+            if gap.proposed_entry:
+                meaning += f"; see {gap.proposed_entry}"
+            links = proposed.setdefault(review.name, {"inputs": [], "builds_on": []})
+            links["inputs"].append(
+                {"name": gap.quantity, "column": column.name, "meaning": meaning}
+            )
+            if gap.proposed_entry:
+                links["builds_on"].append(gap.proposed_entry)
+    return proposed
 
 
 # -- the quantities of a definition ------------------------------------------
@@ -312,11 +356,12 @@ def _alike(word: str, given: set[str]) -> bool:
     )
 
 
-def _closest_columns(
+def _score_columns(
     quantity: str,
     index: Sequence[tuple[Column, set[str], set[str]]],
     formula: Mapping[str, Any],
-) -> list[str]:
+) -> list[tuple[float, Column]]:
+    """The columns whose words come closest to *quantity*, best first."""
     said = set(_content(quantity)) - _PROSE
     telling = _telling(said)
     tables = {i["column"].split(".", 1)[0].lower() for i in formula["inputs"]}
@@ -330,9 +375,34 @@ def _closest_columns(
         extra = sum(_alike(w, name) or w in described for w in said - telling)
         near = column.name.split(".", 1)[0].lower() in tables
         # A longer name that says more than asked is a less exact answer.
-        scored.append((-(hits + 0.1 * extra + 0.05 * near), len(name), column.name))
-    scored.sort()
-    return [name for *_, name in scored[:_MAX_SUGGESTIONS]]
+        scored.append((hits + 0.1 * extra + 0.05 * near, -len(name), column))
+    scored.sort(key=lambda s: (-s[0], -s[1], s[2].name))
+    return [(score, column) for score, _, column in scored]
+
+
+def _clear_column(kind: str, scored: Sequence[tuple[float, Column]]) -> str | None:
+    """The one column that has every telling word and fits the data, if any."""
+    fit = [
+        (score, c)
+        for score, c in scored
+        if not c.key
+        and c.kind not in ("empty", "list", "mixed")
+        and not (
+            "calculation" in kind
+            and (c.kind == "date" or (c.kind == "text" and not c.values))
+        )
+    ]
+    if not fit or fit[0][0] < _CLEAR:
+        return None
+    if len(fit) > 1 and fit[0][0] - fit[1][0] < _MARGIN:
+        return None
+    return fit[0][1].name
+
+
+def _same_quantity(quantity: str, entry: str) -> bool:
+    """Whether *entry* defines *quantity* itself, not a ratio or score of it."""
+    known = _Known.of_name(entry)
+    return not (known.name & _FORM) - set(_content(quantity))
 
 
 def _closest_entries(quantity: str, names: Sequence[str]) -> list[str]:

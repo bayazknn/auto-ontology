@@ -6,9 +6,13 @@
 
 Profiles every column on all rows (`semantic.column_profile`) and lists the
 formula quantities linked to no column (`formula_gaps`). It calls no model,
-changes nothing and nothing else reads its report::
+changes nothing in the store::
 
     uv run python -m auto_ontology.retrieval.fetch.context_review sales --out sales.json
+
+With ``--propose <folder>`` it also writes the links it is clear about there. A
+server started with ``PROPOSED_LINKS_DIR=<folder>`` adds them to the stored
+formulas, marked as unconfirmed; without that variable nothing reads them.
 """
 
 from __future__ import annotations
@@ -25,7 +29,11 @@ from dotenv import load_dotenv
 
 from auto_ontology.connectors.base import SQLDatabase
 from auto_ontology.retrieval.fetch.bundle import column_entries
-from auto_ontology.retrieval.fetch.formula_gaps import Column, review_formulas
+from auto_ontology.retrieval.fetch.formula_gaps import (
+    Column,
+    propose_links,
+    review_formulas,
+)
 from auto_ontology.semantic.column_profile import (
     MAX_ROWS,
     TableProfile,
@@ -57,12 +65,14 @@ def review(
         for entry in column_entries(table["name"], column)
     }
     columns = [
-        Column(c.name, described.get(c.name.lower(), ""), c.kind, c.values)
+        Column(c.name, described.get(c.name.lower(), ""), c.kind, c.values, c.key)
         for profile in profiles
         for c in profile.columns
     ]
+    reviews = review_formulas(formulas, columns)
     return {
-        "formulas": [asdict(r) for r in review_formulas(formulas, columns) if r],
+        "formulas": [asdict(r) for r in reviews if r],
+        "proposed links": propose_links(reviews, columns),
         "column notes": {
             c.name: c.notes for p in profiles for c in p.columns if c.notes
         },
@@ -76,6 +86,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     parser.add_argument("database", help="a database already in the catalog")
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--propose", type=Path, help="folder for the proposed links")
     parser.add_argument("--max-rows", type=int, default=MAX_ROWS)
     args = parser.parse_args()
     load_dotenv(".env", override=True)
@@ -100,11 +111,18 @@ def main() -> None:
     args.out.write_text(
         json.dumps(report, indent=2, ensure_ascii=False, default=str), encoding="utf-8"
     )
+    proposed = report["proposed links"]
+    if args.propose:
+        args.propose.mkdir(parents=True, exist_ok=True)
+        (args.propose / f"{args.database}.json").write_text(
+            json.dumps(proposed, indent=2, ensure_ascii=False), encoding="utf-8"
+        )
     print(
         f"{args.database}: {len(report['tables'])} tables profiled, "
         f"{len(report['column notes'])} columns with a note, "
         f"{len(report['calculated columns'])} calculated columns, "
-        f"{len(report['formulas'])} formulas with something open; {args.out}"
+        f"{len(report['formulas'])} formulas with something open, "
+        f"{sum(len(p['inputs']) for p in proposed.values())} links proposed; {args.out}"
     )
 
 

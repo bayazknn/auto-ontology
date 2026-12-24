@@ -96,6 +96,8 @@ class ColumnProfile:
     #: Every value with its rows, only when there are few.
     values: dict[str, int] | None = None
     notes: list[str] = field(default_factory=list)
+    #: Row numbers without a hole, or texts that never repeat: names of rows.
+    key: bool = False
 
 
 @dataclass
@@ -253,11 +255,13 @@ def profile_values(
     if blank:
         profile.notes.append(f"{blank} rows store an empty text")
 
+    once = len(counts) == len(filled) > 5
     if all(_is_number(v) for v in filled):
         profile.kind = "number"
         numbers = [None if v is None else float(v) for v in stored]
     elif all(isinstance(v, str) for v in filled):
         numbers = _read_texts(profile, stored)
+        profile.key = once and profile.kind == "text"
     else:
         numbers = None
         if all(isinstance(v, (bool, np.bool_)) for v in filled):
@@ -280,6 +284,9 @@ def profile_values(
     if numbers is None:
         return profile, None
     known = sorted(v for v in numbers if v is not None)
+    if once and profile.kind == "number":
+        whole = all(v == int(v) for v in known)
+        profile.key = whole and known[-1] - known[0] == len(known) - 1
     middle = len(known) // 2
     profile.min, profile.max = _plain(known[0]), _plain(known[-1])
     profile.median = _plain(

@@ -102,7 +102,7 @@ def main() -> None:
     uvicorn.run(
         app,
         host="0.0.0.0",
-        port=int(os.environ.get("INGESTION_PORT", "3002")),
+        port=int(os.environ.get("INGESTION_PORT", "3102")),
         log_config=None,
     )
 

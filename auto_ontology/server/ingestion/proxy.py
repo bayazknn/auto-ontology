@@ -18,7 +18,7 @@ import httpx
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_INGESTION_SERVICE_URL = "http://localhost:3002"
+DEFAULT_INGESTION_SERVICE_URL = "http://localhost:3102"
 
 # The service endpoints return 202 immediately, so a short timeout is enough.
 _REQUEST_TIMEOUT = 10.0

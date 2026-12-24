@@ -33,7 +33,7 @@ if [[ " $* " =~ \ --dev\  ]]; then
 	echo "Services:"
 	echo "  Postgres:      http://localhost:5432"
 	echo "  pgAdmin:       http://localhost:5050"
-	echo "  Auto Ontology ingestion: http://localhost:3002"
+	echo "  Auto Ontology ingestion: http://localhost:3102"
 
 	echo ""
 	echo "Start Auto Ontology locally:"
@@ -46,7 +46,7 @@ if [[ " $* " =~ \ --ds\  ]]; then
 	# Frontend container reaches the host-side backend via host.docker.internal.
 	# Override PYTHON_API_URL for both the build arg (baked into Next.js
 	# rewrites) and the runtime env.
-	export PYTHON_API_URL="http://host.docker.internal:3001"
+	export PYTHON_API_URL="http://host.docker.internal:${BACKEND_PORT:-3101}"
 	echo "Starting infrastructure + auto-ontology-frontend: $SERVICES auto-ontology-frontend"
 	echo "(backend will run locally on the host)"
 	# --no-deps skips the auto_ontology dependency declared on auto-ontology-frontend.
@@ -56,8 +56,8 @@ if [[ " $* " =~ \ --ds\  ]]; then
 	echo "Services:"
 	echo "  Postgres:      http://localhost:5432"
 	echo "  pgAdmin:       http://localhost:5050"
-	echo "  Auto Ontology frontend:  http://localhost:3000"
-	echo "  Auto Ontology ingestion: http://localhost:3002"
+	echo "  Auto Ontology frontend:  http://localhost:3100"
+	echo "  Auto Ontology ingestion: http://localhost:3102"
 
 	echo ""
 	echo "Start the backend locally:"
@@ -76,6 +76,6 @@ echo ""
 echo "Services:"
 echo "  Postgres:      http://localhost:5432"
 echo "  pgAdmin:       http://localhost:5050"
-echo "  Auto Ontology frontend:  http://localhost:3000"
-echo "  Auto Ontology backend:   http://localhost:3001"
-echo "  Auto Ontology ingestion: http://localhost:3002"
+echo "  Auto Ontology frontend:  http://localhost:3100"
+echo "  Auto Ontology backend:   http://localhost:3101"
+echo "  Auto Ontology ingestion: http://localhost:3102"

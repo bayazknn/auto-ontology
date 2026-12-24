@@ -14,9 +14,9 @@ From the repo root:
 pnpm dev
 ```
 
-This starts both the Next.js dev server (port **3001**) and the FastAPI backend (port **8000**) via Turborepo.
+This starts both the Next.js dev server (port **3100**) and the FastAPI backend (port **3101**) via Turborepo.
 
-Open **http://localhost:3001**.
+Open **http://localhost:3100**.
 
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
@@ -31,4 +31,4 @@ To learn more about Next.js, take a look at the following resources:
 
 You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
 
-run auto_ontology from root - cd auto_ontology && uv run --project .. uvicorn server.main:app --reload --host 127.0.0.1 --port 3001
+run auto_ontology from root - cd auto_ontology && uv run --project .. uvicorn server.main:app --reload --host 127.0.0.1 --port 3101

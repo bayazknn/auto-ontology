@@ -188,7 +188,11 @@ def _agreed(
 ) -> dict[str, list[str]]:
     """What the business layer and the join graph say before any table is chosen."""
     stored = StoredLayer.load(request.database)
-    formulas = stored.formulas_for(request.question, request.external_knowledge)
+    formulas = stored.formulas_for(
+        request.question,
+        request.external_knowledge,
+        search="search_formulas" in request.checks,
+    )
     values = stored.values_for(request.question, formulas)
     path = join_path(
         request.database, sorted(layer_tables(formulas)), tables, connector

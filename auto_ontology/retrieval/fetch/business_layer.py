@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from auto_ontology.dal.business_layer import fetch_formulas, fetch_value_dictionaries
+from auto_ontology.retrieval.fetch import formula_search
 from auto_ontology.retrieval.fetch.contract import (
     BusinessLayer,
     ColumnValue,
@@ -92,11 +93,13 @@ class StoredLayer:
         )
 
     def formulas_for(
-        self, question: str, knowledge: list[KnowledgeEntry]
+        self, question: str, knowledge: list[KnowledgeEntry], search: bool = False
     ) -> list[Formula]:
         """Those the request brings along or the question names, and what they use.
 
         The text of one the request brings along is left out: the reader has it.
+        *search*: when the request brings none, also those `formula_search` finds
+        by the words of their names.
         """
         given = {tidy(e.name): e.id for e in knowledge}
         asked = _phrase(question)
@@ -105,6 +108,15 @@ class StoredLayer:
             for f in self.formulas
             if tidy(f.name) in given or _phrase(_ABBREVIATION.sub("", f.name)) in asked
         }
+        if search and not knowledge:
+            entries = [
+                formula_search.Entry(i, f.name, f.description, list(f.builds_on))
+                for i, f in enumerate(self.formulas)
+            ]
+            chosen |= {
+                self.formulas[h.id].name
+                for h in formula_search.search(question, entries)
+            }
         while (
             more := {
                 name for f in self.formulas if f.name in chosen for name in f.builds_on

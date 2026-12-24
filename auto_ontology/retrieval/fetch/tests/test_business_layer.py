@@ -222,3 +222,18 @@ def test_a_quantity_another_entry_calculates_is_not_linked_to_a_column(
     rows = build.link_formulas(None, "shop", [], entries)
     assert [i["column"] for i in rows[1]["inputs"]] == ["kit.safety"]
     assert "Equipment Efficiency Rating (EER); Safety" in prompts[0]
+
+
+def test_a_search_finds_a_formula_the_question_only_paraphrases() -> None:
+    question = "Which regions earned the most net of revenue fees?"
+    assert LAYER.formulas_for(question, []) == []
+    found = LAYER.formulas_for(question, [], search=True)
+    assert [f.name for f in found] == ["Net Revenue (NR)"]
+
+
+def test_the_search_stays_off_when_the_request_brings_its_formulas() -> None:
+    entry = KnowledgeEntry(id=40, name="Churn", definition="lost / all")
+    question = "Which regions earned the most net of revenue fees?"
+    assert LAYER.formulas_for(question, [entry], search=True) == LAYER.formulas_for(
+        question, [entry]
+    )

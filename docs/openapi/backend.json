@@ -57,6 +57,29 @@
         "title": "Body_upload_conversation_api_conversation_uploads_post",
         "type": "object"
       },
+      "BusinessLayer": {
+        "additionalProperties": false,
+        "properties": {
+          "formulas": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Formula"
+            },
+            "title": "Formulas",
+            "type": "array"
+          },
+          "values": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ValueDictionary"
+            },
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "title": "BusinessLayer",
+        "type": "object"
+      },
       "ChatCancelResponse": {
         "additionalProperties": true,
         "properties": {
@@ -132,6 +155,123 @@
           "question"
         ],
         "title": "ChatRequest",
+        "type": "object"
+      },
+      "Checklist": {
+        "additionalProperties": false,
+        "description": "The question taken apart by the caller, before the first fetch.",
+        "properties": {
+          "filters": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Filters",
+            "type": "array"
+          },
+          "level": {
+            "enum": [
+              "one_row",
+              "per_group"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit"
+          },
+          "missing_values": {
+            "default": "",
+            "title": "Missing Values",
+            "type": "string"
+          },
+          "one_row_per": {
+            "default": "",
+            "title": "One Row Per",
+            "type": "string"
+          },
+          "order": {
+            "default": "",
+            "title": "Order",
+            "type": "string"
+          },
+          "outputs": {
+            "items": {
+              "$ref": "#/components/schemas/ChecklistItem"
+            },
+            "minItems": 1,
+            "title": "Outputs",
+            "type": "array"
+          },
+          "result_filters": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Result Filters",
+            "type": "array"
+          },
+          "ties": {
+            "default": "",
+            "title": "Ties",
+            "type": "string"
+          }
+        },
+        "required": [
+          "outputs",
+          "level"
+        ],
+        "title": "Checklist",
+        "type": "object"
+      },
+      "ChecklistItem": {
+        "additionalProperties": false,
+        "description": "One column the answer table has to show.",
+        "properties": {
+          "how": {
+            "default": "",
+            "title": "How",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "label",
+              "measure"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "knowledge_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Knowledge Id"
+          },
+          "name": {
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "kind"
+        ],
+        "title": "ChecklistItem",
         "type": "object"
       },
       "ColumnAttribute": {
@@ -951,6 +1091,34 @@
         "title": "ColumnSummary",
         "type": "object"
       },
+      "ColumnValue": {
+        "additionalProperties": false,
+        "description": "An agreed spelling; *also* holds tidied texts that mean the same.",
+        "properties": {
+          "also": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Also",
+            "type": "array"
+          },
+          "rows": {
+            "title": "Rows",
+            "type": "integer"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "rows"
+        ],
+        "title": "ColumnValue",
+        "type": "object"
+      },
       "ConnectionBody": {
         "properties": {
           "connection": {
@@ -1017,6 +1185,13 @@
         "additionalProperties": false,
         "description": "What the catalog and the semantic layer say about the fetched tables.",
         "properties": {
+          "business_layer": {
+            "$ref": "#/components/schemas/BusinessLayer",
+            "default": {
+              "formulas": [],
+              "values": []
+            }
+          },
           "database": {
             "title": "Database",
             "type": "string"
@@ -1044,6 +1219,16 @@
             },
             "title": "Foreign Keys",
             "type": "array"
+          },
+          "join_path": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JoinPath"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "tables": {
             "items": {
@@ -1117,6 +1302,11 @@
             },
             "title": "External Knowledge",
             "type": "array"
+          },
+          "question": {
+            "default": "",
+            "title": "Question",
+            "type": "string"
           },
           "tables": {
             "items": {
@@ -2612,6 +2802,30 @@
       "FetchRequest": {
         "additionalProperties": false,
         "properties": {
+          "checklist": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Checklist"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "checks": {
+            "default": [],
+            "items": {
+              "enum": [
+                "stored_values",
+                "last_query",
+                "search_formulas",
+                "all_formulas"
+              ],
+              "type": "string"
+            },
+            "title": "Checks",
+            "type": "array"
+          },
           "database": {
             "minLength": 1,
             "title": "Database",
@@ -2623,6 +2837,14 @@
               "$ref": "#/components/schemas/KnowledgeEntry"
             },
             "title": "External Knowledge",
+            "type": "array"
+          },
+          "instructions": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Instructions",
             "type": "array"
           },
           "question": {
@@ -2639,6 +2861,15 @@
                 "type": "null"
               }
             ]
+          },
+          "rules": {
+            "default": "default",
+            "enum": [
+              "default",
+              "strict"
+            ],
+            "title": "Rules",
+            "type": "string"
           }
         },
         "required": [
@@ -2697,6 +2928,14 @@
               "$ref": "#/components/schemas/FetchJoin"
             },
             "title": "Joins",
+            "type": "array"
+          },
+          "left_to_analyst": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Left To Analyst",
             "type": "array"
           },
           "model": {
@@ -2880,6 +3119,86 @@
           }
         },
         "title": "ForeignKeyRef",
+        "type": "object"
+      },
+      "Formula": {
+        "additionalProperties": false,
+        "description": "A formula or rule linked to the columns it reads.\n\n*given*: the request's external_knowledge has its text, under the same id.",
+        "properties": {
+          "builds_on": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Builds On",
+            "type": "array"
+          },
+          "definition": {
+            "default": "",
+            "title": "Definition",
+            "type": "string"
+          },
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "given": {
+            "default": false,
+            "title": "Given",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "inputs": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/FormulaInput"
+            },
+            "title": "Inputs",
+            "type": "array"
+          },
+          "kind": {
+            "default": "",
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "Formula",
+        "type": "object"
+      },
+      "FormulaInput": {
+        "additionalProperties": false,
+        "properties": {
+          "column": {
+            "title": "Column",
+            "type": "string"
+          },
+          "meaning": {
+            "default": "",
+            "title": "Meaning",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "column"
+        ],
+        "title": "FormulaInput",
         "type": "object"
       },
       "GlobalSearchBreadcrumb": {
@@ -3412,6 +3731,90 @@
           "right"
         ],
         "title": "JoinKey",
+        "type": "object"
+      },
+      "JoinPath": {
+        "additionalProperties": false,
+        "description": "The cheapest joins that connect *tables*, through *via* where needed.",
+        "properties": {
+          "steps": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/JoinStep"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "tables": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tables",
+            "type": "array"
+          },
+          "unreachable": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Unreachable",
+            "type": "array"
+          },
+          "via": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Via",
+            "type": "array"
+          }
+        },
+        "required": [
+          "tables"
+        ],
+        "title": "JoinPath",
+        "type": "object"
+      },
+      "JoinStep": {
+        "additionalProperties": false,
+        "description": "A key from *left* to *right*, and the share of their rows it matches.",
+        "properties": {
+          "left": {
+            "title": "Left",
+            "type": "string"
+          },
+          "left_matched": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Left Matched",
+            "type": "number"
+          },
+          "on": {
+            "items": {
+              "$ref": "#/components/schemas/JoinKey"
+            },
+            "title": "On",
+            "type": "array"
+          },
+          "right": {
+            "title": "Right",
+            "type": "string"
+          },
+          "right_matched": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Right Matched",
+            "type": "number"
+          }
+        },
+        "required": [
+          "left",
+          "right",
+          "on",
+          "left_matched",
+          "right_matched"
+        ],
+        "title": "JoinStep",
         "type": "object"
       },
       "KnowledgeEntry": {
@@ -7356,6 +7759,34 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "ValueDictionary": {
+        "additionalProperties": false,
+        "description": "One text column's values; *untidy* when case or spaces vary.",
+        "properties": {
+          "column": {
+            "title": "Column",
+            "type": "string"
+          },
+          "untidy": {
+            "default": false,
+            "title": "Untidy",
+            "type": "boolean"
+          },
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/ColumnValue"
+            },
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "required": [
+          "column",
+          "values"
+        ],
+        "title": "ValueDictionary",
         "type": "object"
       },
       "Zone": {

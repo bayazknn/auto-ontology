@@ -78,6 +78,7 @@ class FetchRequest(_Contract):
     checks: list[
         Literal["stored_values", "last_query", "search_formulas", "all_formulas"]
     ] = []
+    instructions: list[str] = []
 
 
 class TableRef(_Contract):

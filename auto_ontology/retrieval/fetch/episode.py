@@ -115,6 +115,7 @@ def _run_fetch(
             request.external_knowledge,
             request.refetch,
             checklist=request.checklist,
+            instructions=request.instructions,
             **_agreed(request, tables, connector),
         ),
         dialect=getattr(connector, "dialect", None),

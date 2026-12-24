@@ -198,7 +198,10 @@ class StoredLayer:
         return found
 
     def _by_meaning(self, question: str) -> list[int]:
-        """The two formulas closest in meaning to the question; none when embedding fails."""
+        """The formulas closest in meaning to the question; none when embedding fails.
+
+        Two, or as many as ``FORMULAS_BY_MEANING`` says.
+        """
         try:
             from auto_ontology.utils.embedding import embed_texts, get_embed_params
 
@@ -212,7 +215,12 @@ class StoredLayer:
             logger.warning("Formula search by meaning failed", exc_info=True)
             return []
         vectors = {i: v for i, v in enumerate(_VECTORS[key]) if v}
-        return formula_search.by_meaning(asked, vectors) if asked and vectors else []
+        if not asked or not vectors:
+            return []
+        top = os.environ.get("FORMULAS_BY_MEANING", "")
+        return formula_search.by_meaning(
+            asked, vectors, int(top) if top.isdigit() else 2
+        )
 
     def tokens(self) -> int:
         """About how many tokens every formula takes as the fetch shows them."""

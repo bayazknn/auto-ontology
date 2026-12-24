@@ -351,3 +351,19 @@ def test_proposed_links_are_read_only_when_switched_on(
     (tmp_path / "shop.json").write_text(json.dumps(proposed), encoding="utf-8")
     revenue = StoredLayer.load("shop").formulas[0]
     assert [i.column for i in revenue.inputs] == ["payments.fee_number"]
+
+
+@pytest.mark.parametrize(("setting", "found"), [("", 2), ("3", 3), ("many", 2)])
+def test_how_many_formulas_the_search_by_meaning_takes(
+    monkeypatch: pytest.MonkeyPatch, setting: str, found: int
+) -> None:
+    from auto_ontology.utils import embedding
+
+    def embed(texts: list[str], *_: object) -> list[list[float]]:
+        return [[1.0, float(i)] for i, _text in enumerate(texts)]
+
+    monkeypatch.setattr(embedding, "embed_texts", embed)
+    monkeypatch.setattr(embedding, "get_embed_params", lambda: None)
+    monkeypatch.setenv("FORMULAS_BY_MEANING", setting)
+    layer = StoredLayer([Formula(id=i, name=f"Loaf {i}") for i in range(5)])
+    assert len(layer._by_meaning("How many loaves?")) == found

@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+import os
+
 import logging
 import time
 from typing import Any
@@ -47,6 +49,9 @@ from auto_ontology.retrieval.text_to_sql.react.loop import run_episode
 from auto_ontology.retrieval.text_to_sql.react.mode import EpisodeMode
 
 logger = logging.getLogger(__name__)
+
+#: With the all_formulas check, a formula list up to this size is sent whole.
+ALL_FORMULAS_TOKENS = int(os.environ.get("FETCH_ALL_FORMULAS_TOKENS", "10000"))
 
 
 class UsageCounter(BaseCallbackHandler):
@@ -192,6 +197,7 @@ def _agreed(
         request.question,
         request.external_knowledge,
         search="search_formulas" in request.checks,
+        all_up_to=ALL_FORMULAS_TOKENS if "all_formulas" in request.checks else 0,
     )
     values = stored.values_for(request.question, formulas)
     path = join_path(

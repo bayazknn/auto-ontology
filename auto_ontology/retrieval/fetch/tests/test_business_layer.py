@@ -237,3 +237,15 @@ def test_the_search_stays_off_when_the_request_brings_its_formulas() -> None:
     assert LAYER.formulas_for(question, [entry], search=True) == LAYER.formulas_for(
         question, [entry]
     )
+
+
+def test_a_short_list_is_sent_whole_when_the_request_brings_none() -> None:
+    every = [f.name for f in LAYER.formulas]
+    assert [
+        f.name for f in LAYER.formulas_for("Anything?", [], all_up_to=10_000)
+    ] == every
+    assert LAYER.formulas_for("Anything?", [], all_up_to=1) == []
+    entry = KnowledgeEntry(id=40, name="Churn", definition="lost / all")
+    assert [f.name for f in LAYER.formulas_for("Q?", [entry], all_up_to=10_000)] == [
+        "Churn"
+    ]

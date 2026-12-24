@@ -93,14 +93,21 @@ class StoredLayer:
         )
 
     def formulas_for(
-        self, question: str, knowledge: list[KnowledgeEntry], search: bool = False
+        self,
+        question: str,
+        knowledge: list[KnowledgeEntry],
+        search: bool = False,
+        all_up_to: int = 0,
     ) -> list[Formula]:
         """Those the request brings along or the question names, and what they use.
 
         The text of one the request brings along is left out: the reader has it.
         *search*: when the request brings none, also those `formula_search` finds
-        by the words of their names.
+        by the words of their names. *all_up_to*: when the request brings none,
+        every formula, if their text is at most this many tokens.
         """
+        if all_up_to and not knowledge and self.tokens() <= all_up_to:
+            return list(self.formulas)
         given = {tidy(e.name): e.id for e in knowledge}
         asked = _phrase(question)
         chosen = {
@@ -139,6 +146,10 @@ class StoredLayer:
                 )
             found.append(formula)
         return found
+
+    def tokens(self) -> int:
+        """About how many tokens every formula takes as the fetch shows them."""
+        return len("\n\n".join(map(describe_formula, self.formulas))) // 5
 
     def values_for(
         self, question: str, formulas: list[Formula], tables: set[str] | None = None

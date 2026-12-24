@@ -75,7 +75,9 @@ class FetchRequest(_Contract):
     checklist: Checklist | None = None
     refetch: RefetchHint | None = None
     rules: Literal["default", "strict"] = "default"
-    checks: list[Literal["stored_values", "last_query", "search_formulas"]] = []
+    checks: list[
+        Literal["stored_values", "last_query", "search_formulas", "all_formulas"]
+    ] = []
 
 
 class TableRef(_Contract):

@@ -90,9 +90,14 @@ class ScriptedModel:
         self.bound_tool_names: list[list[str]] = []
         self.seen: list[list[Any]] = []
         self._current: list[str] = []
+        self.bound_kwargs: list[dict[str, Any]] = []
 
     def bind_tools(self, tools: list[dict]) -> "ScriptedModel":
         self._current = [t["function"]["name"] for t in tools]
+        return self
+
+    def bind(self, **kwargs: Any) -> "ScriptedModel":
+        self.bound_kwargs.append(kwargs)
         return self
 
     def invoke(self, messages: list[Any]) -> AIMessage:

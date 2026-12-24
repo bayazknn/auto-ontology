@@ -298,6 +298,64 @@ def test_model_that_never_calls_a_tool_gives_up(ctx: ToolContext) -> None:
     assert result.tool_calls == 0
 
 
+def test_an_empty_reply_is_asked_again_with_more_room(ctx: ToolContext) -> None:
+    model = ScriptedModel(
+        [
+            AIMessage(content=""),
+            _reply(call("submit", "1", sql=FINAL_SQL, response="x")),
+        ]
+    )
+
+    result = loop.run_episode(model, ctx, "q")
+
+    assert result.reason == "submitted"
+    assert model.bound_kwargs == [{"max_tokens": 16384}]
+    # The same conversation: neither the empty reply nor a nudge was added.
+    assert model.seen[0] == model.seen[1]
+
+
+def test_an_empty_reply_on_the_last_turn_is_asked_again(
+    ctx: ToolContext, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TEXT_TO_SQL_REACT_MAX_TOOL_CALLS", "1")
+    model = ScriptedModel(
+        [
+            _reply(call("retrieve", "1", query="a")),
+            AIMessage(content=""),
+            _reply(call("submit", "2", sql=FINAL_SQL, response="x")),
+        ]
+    )
+
+    assert loop.run_episode(model, ctx, "q").reason == "submitted"
+
+
+@pytest.mark.parametrize("limit, asked", [("16384", 6), ("0", 3)])
+def test_replies_that_stay_empty_still_end_the_episode(
+    ctx: ToolContext, monkeypatch: pytest.MonkeyPatch, limit: str, asked: int
+) -> None:
+    monkeypatch.setenv("TEXT_TO_SQL_REACT_EMPTY_REPLY_MAX_TOKENS", limit)
+    model = ScriptedModel([AIMessage(content="")] * 10)
+
+    result = loop.run_episode(model, ctx, "q")
+
+    assert result.reason == "no_submission"
+    assert len(model.seen) == asked
+
+
+def test_a_failed_retry_of_an_empty_reply_falls_back_to_a_nudge(
+    ctx: ToolContext,
+) -> None:
+    model = ScriptedModel(
+        [
+            AIMessage(content=""),
+            ValueError("refused"),
+            _reply(call("submit", "1", sql=FINAL_SQL, response="x")),
+        ]
+    )
+
+    assert loop.run_episode(model, ctx, "q").reason == "submitted"
+
+
 def test_unknown_tool_and_bad_arguments_are_observations(ctx: ToolContext) -> None:
     model = ScriptedModel(
         [

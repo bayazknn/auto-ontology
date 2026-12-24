@@ -32,6 +32,10 @@ _SUGGESTED = 0.5
 #: A column is proposed when it scores this much, and this much above the next.
 _CLEAR = 0.8
 _MARGIN = 0.04
+#: Words that begin with this many equal letters are forms of one word.
+_SAME_START = 5
+_OTHER_FORM = 0.3
+_NUMBERS = ("number", "number as text")
 _MAX_WORDS = 7
 _MAX_SUGGESTIONS = 3
 
@@ -50,6 +54,12 @@ _FORM = frozenset(
     )
 )
 _VAGUE = _HOW_MUCH | _FORM
+_FORM_GROUPS = (
+    frozenset(words("rate rating ratio percentage")),
+    frozenset([*words("rating score index grade level"), "idx"]),
+    frozenset(words("days hours")),
+    frozenset(words("status state type")),
+)
 # Words of prose and mathematics around the quantities.
 _PROSE = frozenset(
     words(
@@ -123,6 +133,17 @@ class Gap:
 
 
 @dataclass
+class TextInput:
+    """An input a calculation uses as a number, linked to a column of texts."""
+
+    name: str
+    column: str
+    stores: list[str]
+    #: The one column of numbers that fits the same words, if any.
+    number_column: str | None = None
+
+
+@dataclass
 class FormulaReview:
     id: int
     name: str
@@ -130,7 +151,7 @@ class FormulaReview:
     linked_to_nothing: bool
     gaps: list[Gap]
     #: Inputs a calculation reads from a text column, with no rule for its texts.
-    text_inputs: list[str]
+    text_inputs: list[TextInput]
 
     def __bool__(self) -> bool:
         return bool(self.linked_to_nothing or self.gaps or self.text_inputs)
@@ -144,6 +165,12 @@ def review_formulas(
     index = [(c, _column_words(c), set(words(c.description))) for c in columns]
     by_name = {c.name.lower(): c for c in columns}
     stored = {" ".join(v.casefold().split()) for c in columns for v in c.values or ()}
+    vocabulary = {
+        w
+        for f in formulas
+        for text in (f["name"], f["description"], f["definition"])
+        for w in words(text)
+    }
     reviews = []
     for formula in formulas:
         built_on = [names[p] for p in formula["builds_on"] if p in names]
@@ -158,13 +185,13 @@ def review_formulas(
         ):
             if " ".join(quantity.casefold().split()) in stored:
                 continue
-            scored = _score_columns(quantity, index, formula)
+            scored = _score_columns(quantity, index, formula, vocabulary)
             entries = _closest_entries(quantity, others)
             gap = Gap(
                 quantity,
                 [c.name for _, c in scored[:_MAX_SUGGESTIONS]],
                 entries,
-                _clear_column(formula["kind"], scored),
+                _clear_column(formula["kind"], scored, _is_operand(quantity, formula)),
                 next(
                     (
                         e
@@ -183,7 +210,7 @@ def review_formulas(
                 name=formula["name"],
                 linked_to_nothing=not formula["inputs"] and not built_on,
                 gaps=gaps,
-                text_inputs=_text_inputs(formula, by_name, parts),
+                text_inputs=_text_inputs(formula, by_name, parts, index, vocabulary),
             )
         )
     return reviews
@@ -209,13 +236,30 @@ def propose_links(
                 meaning += f"; stores {', '.join(list(column.values)[:8])}"
             if gap.proposed_entry:
                 meaning += f"; see {gap.proposed_entry}"
-            links = proposed.setdefault(review.name, {"inputs": [], "builds_on": []})
+            links = proposed.setdefault(review.name, _no_links())
             links["inputs"].append(
                 {"name": gap.quantity, "column": column.name, "meaning": meaning}
             )
             if gap.proposed_entry:
                 links["builds_on"].append(gap.proposed_entry)
+        for given in review.text_inputs:
+            if given.number_column is None:
+                continue
+            links = proposed.setdefault(review.name, _no_links())
+            links["replaces"].append({"name": given.name, "column": given.column})
+            links["inputs"].append(
+                {
+                    "name": given.name,
+                    "column": given.number_column,
+                    "meaning": f"{UNCONFIRMED}, matched by name; a number, where "
+                    f"{given.column} stores texts",
+                }
+            )
     return proposed
+
+
+def _no_links() -> dict[str, Any]:
+    return {"inputs": [], "builds_on": [], "replaces": []}
 
 
 # -- the quantities of a definition ------------------------------------------
@@ -367,6 +411,7 @@ def _score_columns(
     quantity: str,
     index: Sequence[tuple[Column, set[str], set[str]]],
     formula: Mapping[str, Any],
+    vocabulary: set[str],
 ) -> list[tuple[float, Column]]:
     """The columns whose words come closest to *quantity*, best first."""
     said = set(_content(quantity)) - _PROSE
@@ -374,12 +419,21 @@ def _score_columns(
     tables = {i["column"].split(".", 1)[0].lower() for i in formula["inputs"]}
     scored = []
     for column, name, described in index:
+        leaf = set(name_words(column.name))
         hits = sum(
-            1.0 if _alike(w, name) else 0.8 if w in described else 0.0 for w in telling
+            max(
+                _likeness(w, leaf, vocabulary),
+                0.8 if w in described else 0.0,
+                # Every key of "risk_profile" has "risk" in its path.
+                0.6 * _alike(w, name),
+            )
+            for w in telling
         ) / len(telling)
         if hits < _SUGGESTED:
             continue
         extra = sum(_alike(w, name) or w in described for w in said - telling)
+        if _other_form(said, leaf):
+            hits -= _OTHER_FORM
         near = column.name.split(".", 1)[0].lower() in tables
         # A longer name that says more than asked is a less exact answer.
         scored.append((hits + 0.1 * extra + 0.05 * near, -len(name), column))
@@ -387,8 +441,14 @@ def _score_columns(
     return [(score, column) for score, _, column in scored]
 
 
-def _clear_column(kind: str, scored: Sequence[tuple[float, Column]]) -> str | None:
-    """The one column that has every telling word and fits the data, if any."""
+def _clear_column(
+    kind: str, scored: Sequence[tuple[float, Column]], operand: bool
+) -> str | None:
+    """The one column that has every telling word and fits the data, if any.
+
+    For an *operand*, a quantity the formula calculates with, a column of
+    numbers goes before one of texts such as High and Low.
+    """
     fit = [
         (score, c)
         for score, c in scored
@@ -399,6 +459,10 @@ def _clear_column(kind: str, scored: Sequence[tuple[float, Column]]) -> str | No
             and (c.kind == "date" or (c.kind == "text" and not c.values))
         )
     ]
+    if operand:
+        numbers = [(score, c) for score, c in fit if c.kind in _NUMBERS]
+        if numbers and numbers[0][0] >= _CLEAR:
+            fit = numbers
     if not fit or fit[0][0] < _CLEAR:
         return None
     if len(fit) > 1 and fit[0][0] - fit[1][0] < _MARGIN:
@@ -416,6 +480,32 @@ def _same_quantity(quantity: str, entry: str, formula: str) -> bool:
     if known.name & _FORM - said:
         return False
     return known.name - _FORM <= said | set(_content(formula))
+
+
+def _other_form(said: set[str], name: set[str]) -> bool:
+    """Whether a quantity and a column are of different forms: a percentage is
+    not an index, while a rate may be stored as a percentage."""
+    asked = [group for group in _FORM_GROUPS if said & group]
+    name = name | set(words(" ".join(name)))
+    given = [group for group in _FORM_GROUPS if name & group]
+    return bool(asked and given) and not any(g in given for g in asked)
+
+
+def _likeness(word: str, given: set[str], vocabulary: set[str]) -> float:
+    """How far a column's name has *word*: half when what it has is cut so short
+    that another word of the organization fits it too, as ``vol`` does volume."""
+    if not _alike(word, given):
+        return 0.0
+    if any(g == word or (len(word) >= 4 and g.startswith(word)) for g in given):
+        return 1.0
+    cuts = [g for g in given if len(g) >= 3 and word.startswith(g)]
+    clear = any(
+        all(
+            v[:_SAME_START] == word[:_SAME_START] for v in vocabulary if v.startswith(g)
+        )
+        for g in cuts
+    )
+    return 1.0 if clear else 0.5
 
 
 def _closest_entries(quantity: str, names: Sequence[str]) -> list[str]:
@@ -436,29 +526,47 @@ def _closest_entries(quantity: str, names: Sequence[str]) -> list[str]:
 # -- links that do not fit the data ------------------------------------------
 
 
-def _text_inputs(
-    formula: Mapping[str, Any], columns: Mapping[str, Column], parts: list[_Known]
-) -> list[str]:
-    """Texts used as a number, when neither the rule nor its parts give one."""
+def _is_operand(quantity: str, formula: Mapping[str, Any]) -> bool:
+    """Whether the calculation adds or multiplies *quantity*, not only tests it."""
     if "calculation" not in formula["kind"]:
-        return []
+        return False
+    text = " ".join(_LATEX_TEXT.sub(r" { \1 } ", formula["definition"]).split())
+    said = set(_content(quantity))
+    return any(set(_content(p)) == said for p in _OPERATOR.split(_calculation(text)))
+
+
+def _text_inputs(
+    formula: Mapping[str, Any],
+    columns: Mapping[str, Column],
+    parts: list[_Known],
+    index: Sequence[tuple[Column, set[str], set[str]]],
+    vocabulary: set[str],
+) -> list[TextInput]:
+    """Texts used as a number, when neither the rule nor its parts give one."""
     text = formula["definition"].casefold()
-    calculation = _calculation(
-        " ".join(_LATEX_TEXT.sub(r" { \1 } ", formula["definition"]).split())
-    )
-    operands = [set(_content(p)) for p in _OPERATOR.split(calculation)]
     found = []
     for given in formula["inputs"]:
         column = columns.get(given["column"].lower())
         if column is None or column.kind != "text" or not column.values:
             continue
-        name = set(_content(given["name"]))
-        if name not in operands or any(p.fit(given["name"]) for p in parts):
+        name = given["name"]
+        if not _is_operand(name, formula) or any(p.fit(name) for p in parts):
             continue
         if len(column.values) > 1 and not any(
             re.search(rf"(?<!\w){re.escape(v.casefold())}(?!\w)", text)
             for v in column.values
         ):
-            shown = ", ".join(list(column.values)[:6])
-            found.append(f"{given['name']} = {column.name} stores texts: {shown}")
+            numbers = [
+                (score, c)
+                for score, c in _score_columns(name, index, formula, vocabulary)
+                if c.kind in _NUMBERS
+            ]
+            found.append(
+                TextInput(
+                    name,
+                    column.name,
+                    list(column.values)[:6],
+                    _clear_column(formula["kind"], numbers, True),
+                )
+            )
     return found

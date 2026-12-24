@@ -14,6 +14,7 @@ from auto_ontology.retrieval.fetch.context_review import review
 from auto_ontology.retrieval.fetch.formula_gaps import (
     Column,
     FormulaReview,
+    TextInput,
     propose_links,
     quantities,
     review_formulas,
@@ -144,7 +145,7 @@ def test_texts_used_as_a_number_are_reported() -> None:
         _formula(1, "Crust Marks", "CM = (crust grade) times 2, where A is 3", link),
     )
     assert open_.text_inputs == [
-        "crust grade = loaves.info.crust_grade stores texts: A, B"
+        TextInput("crust grade", "loaves.info.crust_grade", ["A", "B"])
     ]
     assert not ruled.text_inputs
 
@@ -206,6 +207,54 @@ def test_an_entry_on_another_subject_is_not_proposed() -> None:
     links = _proposed(crust, score)["Loaf Score"]
     assert links["builds_on"] == []
     assert "see" not in links["inputs"][0]["meaning"]
+
+
+def test_a_short_form_that_fits_two_words_is_not_proposed() -> None:
+    columns = [Column("ovens.vol_meter", "", "number")]
+    swing = _formula(0, "Heat Risk", "HR = (volatility) times (2)")
+    other = _formula(1, "Oven Load", "OL = (loaf volume) times (2)")
+    assert propose_links(review_formulas([swing], columns), columns)
+    review = review_formulas([swing, other], columns)
+    assert review[0].gaps[0].columns == ["ovens.vol_meter"]
+    assert "Heat Risk" not in propose_links(review, columns)
+
+
+def test_the_form_and_the_last_part_of_a_name_decide() -> None:
+    columns = [
+        Column("ovens.heat_profile.heat_idx", "", "number"),
+        Column("ovens.heat_profile.heat_pct", "", "number"),
+        Column("ovens.heat_profile.door_count", "", "number"),
+    ]
+    formula = _formula(0, "Bake Load", "BL = (heat percent) times (3)")
+    links = propose_links(review_formulas([formula], columns), columns)["Bake Load"]
+    assert [i["column"] for i in links["inputs"]] == ["ovens.heat_profile.heat_pct"]
+
+
+def test_a_number_replaces_a_text_where_the_formula_calculates() -> None:
+    columns = [
+        Column("ovens.heat_level", "", "text", {"High": 3, "Low": 2}),
+        Column("ovens.heat_score", "", "number"),
+    ]
+    linked = _formula(
+        0,
+        "Bake Risk",
+        "BR = (heat level) multiplied by (2)",
+        {"heat level": "ovens.heat_level"},
+    )
+    unlinked = _formula(1, "Bake Load", "BL = (heat level) multiplied by (3)")
+    tested = _formula(
+        2,
+        "Bake Fee",
+        "BF = (2 if heat level is High, 1 otherwise)",
+        {"heat level": "ovens.heat_level"},
+    )
+    links = propose_links(review_formulas([linked, unlinked, tested], columns), columns)
+    assert links["Bake Risk"]["replaces"] == [
+        {"name": "heat level", "column": "ovens.heat_level"}
+    ]
+    for name in ("Bake Risk", "Bake Load"):
+        assert [i["column"] for i in links[name]["inputs"]] == ["ovens.heat_score"]
+    assert "Bake Fee" not in links
 
 
 def test_review_reports_and_goes_on_after_a_bad_table() -> None:

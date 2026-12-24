@@ -81,12 +81,14 @@ def with_proposed(
     found = []
     for row in rows:
         if links := proposed.get(row["name"]):
-            named = {i["name"].casefold() for i in row["inputs"]}
+            dropped = [(r["name"], r["column"]) for r in links.get("replaces", [])]
+            kept = [i for i in row["inputs"] if (i["name"], i["column"]) not in dropped]
+            named = {i["name"].casefold() for i in kept}
             parts = [positions[n] for n in links["builds_on"] if n in positions]
             row = {
                 **row,
                 "inputs": [
-                    *row["inputs"],
+                    *kept,
                     *(i for i in links["inputs"] if i["name"].casefold() not in named),
                 ],
                 "builds_on": list(dict.fromkeys([*row["builds_on"], *parts])),

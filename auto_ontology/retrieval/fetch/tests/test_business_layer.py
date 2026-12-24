@@ -341,3 +341,13 @@ def test_proposed_links_are_read_only_when_switched_on(
     assert revenue.inputs[1].meaning == "unconfirmed"
     assert revenue.builds_on == ["Price Class"]
     assert len(StoredLayer.load("other").formulas[0].inputs) == 1
+
+    better = {"name": "fee", "column": "payments.fee_number", "meaning": ""}
+    proposed["Net Revenue"] = {
+        "inputs": [better],
+        "builds_on": [],
+        "replaces": [{"name": "fee", "column": "payments.fee"}],
+    }
+    (tmp_path / "shop.json").write_text(json.dumps(proposed), encoding="utf-8")
+    revenue = StoredLayer.load("shop").formulas[0]
+    assert [i.column for i in revenue.inputs] == ["payments.fee_number"]

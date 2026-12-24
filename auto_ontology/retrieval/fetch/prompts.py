@@ -155,8 +155,8 @@ _LEFT_TO_ANALYST = {
         "Every condition, order and limit of the question or of a knowledge "
         "definition it uses that the SQL does not apply, one per item, written so "
         "it can be applied as it stands, with its threshold and the column or "
-        "formula it reads: 'keep months whose average Audit Finding Severity [12] "
-        "is over 0.5'. The analyst works through this list. Empty when the SQL "
+        "formula it reads: 'keep stores whose average Basket Margin [4] "
+        "is over 0.3'. The analyst works through this list. Empty when the SQL "
         "applies everything."
     ),
 }

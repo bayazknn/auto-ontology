@@ -26,6 +26,7 @@ from auto_ontology.retrieval.fetch.contract import (
     RefetchHint,
     TableRef,
 )
+from auto_ontology.retrieval.fetch.structure import Source
 from auto_ontology.retrieval.fetch.tests.fakes import table
 from auto_ontology.retrieval.text_to_sql.react import empty_result, loop
 from auto_ontology.retrieval.text_to_sql.react import run_sql as run_sql_module
@@ -182,6 +183,33 @@ def test_a_fetch_returns_the_structured_query_and_its_context() -> None:
     assert context.definitions[0].sql == "SUM(amount - discount)"
     assert context.external_knowledge == [KNOWLEDGE]
     assert model.bound_tool_names[0] == ["retrieve", "run_sql", "submit_fetch"]
+
+
+def test_the_tables_it_did_not_read_are_listed_when_asked() -> None:
+    sql = "SELECT o.* FROM orders o"
+    submit_it = call("submit_fetch", "2", sql=sql)
+    look = call("retrieve", "1", query="orders")
+
+    asked, _ = _run(look, submit_it, checks=["other_tables"])
+    assert [t.table for t in asked.context.other_tables] == ["customers"]
+    assert asked.context.other_tables[0].columns == ["customer_id", "status"]
+    assert _run(look, submit_it)[0].context.other_tables == []
+
+
+def test_tables_a_key_links_to_the_fetch_come_first() -> None:
+    orders = table("orders", ["id"], id="integer", store="integer")
+    orders["columns"][1]["semantic_fk"] = "public.stores.id"
+    lines = table("lines", ["id"], id="integer", order_ref="integer")
+    lines["columns"][1]["semantic_fk"] = "public.orders.id"
+    others = bundle.other_tables(
+        [Source("o", "o", "orders")],
+        [table("audit", ["id"], id="integer"), orders, lines, table("stores", ["id"])],
+    )
+    assert [(t.table, t.linked) for t in others] == [
+        ("lines", True),
+        ("stores", True),
+        ("audit", False),
+    ]
 
 
 def test_tables_the_caller_chose_get_the_same_bundle() -> None:

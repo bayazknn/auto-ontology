@@ -25,6 +25,7 @@ from auto_ontology.retrieval.fetch.contract import (
     GlossaryTerm,
     JoinPath,
     KnowledgeEntry,
+    OtherTable,
     SqlAttributeDefinition,
 )
 from auto_ontology.retrieval.fetch.structure import Source
@@ -38,6 +39,8 @@ _QUOTED = re.compile(r"'((?:[^']|'')*)'")
 #: Term names are unique across databases, so a repeated one carries its table:
 #: ``Product (sales.public.products)``.
 _QUALIFIER = re.compile(r" \([^\s()]+\.[^\s()]+\.[^\s()]+\)$")
+#: More would crowd out the rest of the reader's prompt.
+MAX_OTHER_TABLES = 40
 _WARNING = re.compile(r"^\[WARNING (.*)\]$")
 
 
@@ -87,6 +90,38 @@ def build_bundle(
         business_layer=layer or BusinessLayer(),
         join_path=path,
     )
+
+
+def other_tables(
+    sources: list[Source], tables: list[dict[str, Any]]
+) -> list[OtherTable]:
+    """What else the database holds, for a caller that plans another fetch.
+
+    *tables* is every table, in :func:`fetch_tables_by_ids`'s shape. The ones a
+    key links to a fetched table come first: they join without a detour.
+    """
+    fetched = {s.table.lower() for s in sources}
+    keys = {
+        t["name"].lower(): {
+            str(c["semantic_fk"]).split(".")[-2].lower()
+            for c in t["columns"]
+            if str(c.get("semantic_fk") or "").count(".") >= 1
+        }
+        for t in tables
+    }
+    referenced = set().union(*(keys.get(name, set()) for name in fetched))
+    others = [
+        OtherTable(
+            table=t["name"],
+            description=t.get("description") or "",
+            linked=bool(keys[t["name"].lower()] & fetched)
+            or t["name"].lower() in referenced,
+            columns=[c["name"] for c in t["columns"] if not c.get("is_not_useful")],
+        )
+        for t in tables
+        if t["name"].lower() not in fetched
+    ]
+    return sorted(others, key=lambda t: (not t.linked, t.table))[:MAX_OTHER_TABLES]
 
 
 def _table(

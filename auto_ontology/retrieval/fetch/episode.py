@@ -152,6 +152,7 @@ def _run_fetch(
                 request.question,
                 request.external_knowledge,
                 fetch.tables,
+                **_lookup(request),
             ),
             accepted.path,
         )
@@ -188,16 +189,22 @@ def _submit_last_query(
     return None
 
 
+def _lookup(request: Any) -> dict[str, Any]:
+    """How the formulas are looked up when the request brings none: its checks."""
+    checks = getattr(request, "checks", [])
+    return {
+        "search": "search_formulas" in checks,
+        "all_up_to": ALL_FORMULAS_TOKENS if "all_formulas" in checks else 0,
+    }
+
+
 def _agreed(
     request: FetchRequest, tables: list[dict[str, Any]], connector: SQLDatabase
 ) -> dict[str, list[str]]:
     """What the business layer and the join graph say before any table is chosen."""
     stored = StoredLayer.load(request.database)
     formulas = stored.formulas_for(
-        request.question,
-        request.external_knowledge,
-        search="search_formulas" in request.checks,
-        all_up_to=ALL_FORMULAS_TOKENS if "all_formulas" in request.checks else 0,
+        request.question, request.external_knowledge, **_lookup(request)
     )
     values = stored.values_for(request.question, formulas)
     path = join_path(
@@ -231,7 +238,11 @@ def describe_tables(request: ContextRequest, connector: SQLDatabase) -> ContextB
         terms,
         request.external_knowledge,
         layer_for(
-            request.database, request.question, request.external_knowledge, tables
+            request.database,
+            request.question,
+            request.external_knowledge,
+            tables,
+            **_lookup(request),
         ),
         join_path(
             request.database,

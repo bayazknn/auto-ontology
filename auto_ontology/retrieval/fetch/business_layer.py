@@ -213,10 +213,17 @@ def layer_for(
     question: str,
     knowledge: list[KnowledgeEntry],
     tables: list[FetchTable],
+    search: bool = False,
+    all_up_to: int = 0,
 ) -> BusinessLayer:
-    """The layer for a fetch that reads *tables*, named as its columns are."""
+    """The layer for a fetch that reads *tables*, named as its columns are.
+
+    *search*, *all_up_to*: as in `StoredLayer.formulas_for`.
+    """
     stored = StoredLayer.load(database)
-    formulas = stored.formulas_for(question, knowledge)
+    formulas = stored.formulas_for(
+        question, knowledge, search=search, all_up_to=all_up_to
+    )
     values = stored.values_for(question, formulas, {t.table for t in tables})
     roles: dict[str, list[str]] = {}
     for table in tables:

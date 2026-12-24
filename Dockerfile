@@ -74,7 +74,7 @@ COPY vendor/ vendor/
 
 # Resolve and install the dependency closure into /opt/venv.
 RUN --mount=type=cache,target=/root/.cache/uv \
-    extras="--extra kumo"; \
+    extras="--extra kumo --extra graph"; \
     if [ "$WITH_FABRIC" = "true" ]; then extras="$extras --extra fabric"; fi \
  && uv sync --no-dev --no-install-project $extras
 

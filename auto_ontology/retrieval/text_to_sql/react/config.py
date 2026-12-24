@@ -48,6 +48,17 @@ def model_retries() -> int:
     return _int_env("TEXT_TO_SQL_REACT_MODEL_RETRIES", 6)
 
 
+def empty_reply_max_tokens() -> int:
+    """Output limit for the one retry of a reply that came back empty.
+
+    A reasoning model can spend its whole output limit on thinking and return
+    neither text nor a tool call. The same request gets the same nothing, so
+    the retry gets room to finish: twice the client's default limit, which
+    still ends within the default request timeout. 0 turns the retry off.
+    """
+    return _int_env("TEXT_TO_SQL_REACT_EMPTY_REPLY_MAX_TOKENS", 16384)
+
+
 def max_sql_runs() -> int:
     """``run_sql`` calls allowed per episode, submissions excluded."""
     return _int_env("TEXT_TO_SQL_REACT_MAX_SQL_RUNS", 10)

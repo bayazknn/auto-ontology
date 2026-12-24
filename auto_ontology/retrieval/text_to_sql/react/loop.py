@@ -589,6 +589,28 @@ def _dispatch(
         return f"{name} failed: {error}", None
 
 
+def _is_empty(reply: BaseMessage) -> bool:
+    """Neither text nor a tool call: usually all output went into thinking."""
+    if getattr(reply, "tool_calls", None):
+        return False
+    return not str(reply.content or "").strip()
+
+
+def _retry_empty(
+    bound: Any, messages: list[BaseMessage], reply: BaseMessage
+) -> BaseMessage:
+    """Ask once more with a higher output limit; *reply* when that fails too."""
+    limit = config.empty_reply_max_tokens()
+    if limit <= 0:
+        return reply
+    logger.info("Empty model reply, asking again with %d output tokens", limit)
+    try:
+        return invoke_with_retry(bound.bind(max_tokens=limit), messages, max_attempts=2)
+    except Exception:  # noqa: BLE001 — the first reply still allows a nudge
+        logger.warning("The retry of an empty model reply failed", exc_info=True)
+        return reply
+
+
 def run_episode(
     llm: BaseChatModel,
     ctx: ToolContext,
@@ -732,6 +754,9 @@ def run_episode(
             trajectory.append({"role": "error", "content": str(error)})
             return EpisodeResult(None, "model_error", calls, trajectory)
 
+        if _is_empty(reply):
+            trajectory.append({"role": "ai", "content": "", "tool_calls": []})
+            reply = _retry_empty(bound, messages, reply)
         messages.append(reply)
         tool_calls = list(getattr(reply, "tool_calls", None) or [])
         trajectory.append(

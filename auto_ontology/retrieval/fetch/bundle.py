@@ -28,6 +28,7 @@ from auto_ontology.retrieval.fetch.contract import (
     OtherTable,
     SqlAttributeDefinition,
 )
+from auto_ontology.retrieval.fetch.documentation import DOCUMENTED
 from auto_ontology.retrieval.fetch.structure import Source
 from auto_ontology.retrieval.text_to_sql.react.jsonb_render import is_json_type, parse
 
@@ -154,6 +155,9 @@ def column_entries(table: str, column: dict[str, Any]) -> list[ContextColumn]:
     name = f"{table}.{column['name']}"
     samples = list(column.get("sample_values") or [])
     description = column.get("description") or ""
+    if DOCUMENTED in (own := column.get("own_description") or ""):
+        # The owner's words come before an attribute's, which a model wrote.
+        column, description = {**column, "description": own}, own
     if column.get("format"):
         description = f"{description} Format: {column['format']}.".strip()
     for note in [s for s in samples if isinstance(s, str) and _WARNING.match(s)]:

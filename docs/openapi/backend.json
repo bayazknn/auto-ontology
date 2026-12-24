@@ -1230,6 +1230,14 @@
               }
             ]
           },
+          "other_tables": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/OtherTable"
+            },
+            "title": "Other Tables",
+            "type": "array"
+          },
           "tables": {
             "items": {
               "$ref": "#/components/schemas/ContextTable"
@@ -2819,7 +2827,8 @@
                 "stored_values",
                 "last_query",
                 "search_formulas",
-                "all_formulas"
+                "all_formulas",
+                "other_tables"
               ],
               "type": "string"
             },
@@ -4386,6 +4395,39 @@
           "total"
         ],
         "title": "ObjectPageResponse[TableColumns]",
+        "type": "object"
+      },
+      "OtherTable": {
+        "additionalProperties": false,
+        "description": "A table of the database that the fetch did not read.",
+        "properties": {
+          "columns": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "linked": {
+            "default": false,
+            "title": "Linked",
+            "type": "boolean"
+          },
+          "table": {
+            "title": "Table",
+            "type": "string"
+          }
+        },
+        "required": [
+          "table"
+        ],
+        "title": "OtherTable",
         "type": "object"
       },
       "Owner": {

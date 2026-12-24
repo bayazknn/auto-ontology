@@ -20,6 +20,7 @@ from auto_ontology.connectors.base import SQLDatabase
 from auto_ontology.retrieval.fetch.bundle import (
     build_bundle,
     fetch_tables,
+    other_tables,
     represented_terms,
 )
 from auto_ontology.retrieval.fetch.business_layer import (
@@ -157,6 +158,8 @@ def _run_fetch(
             ),
             accepted.path,
         )
+        if "other_tables" in request.checks:
+            context.other_tables = other_tables(sources, tables)
     fetch.seconds = round(time.monotonic() - started, 3)
     return FetchResponse(fetch=fetch, context=context)
 

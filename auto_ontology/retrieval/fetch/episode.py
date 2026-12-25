@@ -37,6 +37,7 @@ from auto_ontology.retrieval.fetch.contract import (
     FetchRequest,
     FetchResponse,
     FetchResult,
+    Formula,
     TrajectoryStep,
     Usage,
 )
@@ -106,6 +107,8 @@ def _run_fetch(
     tables = all_tables(ctx, connector)
     submitter.tables = tables
     counter = UsageCounter()
+    formulas = _formulas(request)
+    submitter.knowledge_ids |= {f.id for f in formulas}
     # bind_tools keeps the client's own callbacks; the client is this request's.
     llm.callbacks = [counter]
     result = run_episode(
@@ -117,7 +120,7 @@ def _run_fetch(
             request.refetch,
             checklist=request.checklist,
             instructions=request.instructions,
-            **_agreed(request, tables, connector),
+            **_agreed(request, formulas, tables, connector),
         ),
         dialect=getattr(connector, "dialect", None),
         mode=EpisodeMode.FETCH,
@@ -202,14 +205,21 @@ def _lookup(request: Any) -> dict[str, Any]:
     }
 
 
+def _formulas(request: FetchRequest) -> list[Formula]:
+    """The business layer's formulas for the question, before any table is chosen."""
+    return StoredLayer.load(request.database).formulas_for(
+        request.question, request.external_knowledge, **_lookup(request)
+    )
+
+
 def _agreed(
-    request: FetchRequest, tables: list[dict[str, Any]], connector: SQLDatabase
+    request: FetchRequest,
+    formulas: list[Formula],
+    tables: list[dict[str, Any]],
+    connector: SQLDatabase,
 ) -> dict[str, list[str]]:
     """What the business layer and the join graph say before any table is chosen."""
     stored = StoredLayer.load(request.database)
-    formulas = stored.formulas_for(
-        request.question, request.external_knowledge, **_lookup(request)
-    )
     values = stored.values_for(request.question, formulas)
     path = join_path(
         request.database, sorted(layer_tables(formulas)), tables, connector

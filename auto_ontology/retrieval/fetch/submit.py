@@ -73,9 +73,10 @@ class AcceptedFetch:
 class FetchSubmitter:
     """The handler of one episode's ``submit_fetch`` calls.
 
-    *knowledge_ids* are the entries a ``kb`` filter may cite. ``accepted`` is
-    the fetch that ended the episode. *tables* are all the tables of the
-    database, which join paths may lead through.
+    *knowledge_ids* are the entries a ``kb`` filter may cite: the request's
+    knowledge and the formulas the model was shown. ``accepted`` is the fetch
+    that ended the episode. *tables* are all the tables of the database, which
+    join paths may lead through.
     """
 
     knowledge_ids: set[int] = field(default_factory=set)
@@ -193,7 +194,8 @@ class FetchSubmitter:
                 knowledge_id = None
             elif knowledge_id not in self.knowledge_ids:
                 unsourced.append(
-                    f"Give the knowledge_id of the external_knowledge entry behind: {text}"
+                    "Give the knowledge_id of the external_knowledge or business_layer "
+                    f"entry behind this, or another source if none states it: {text}"
                 )
                 knowledge_id = None
             found.append(

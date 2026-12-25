@@ -137,14 +137,16 @@ def shop(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
-def _run(*calls: dict, **request: Any) -> tuple[FetchResponse, ScriptedModel]:
+def _run(
+    *calls: dict, knowledge: list[KnowledgeEntry] | None = None, **request: Any
+) -> tuple[FetchResponse, ScriptedModel]:
     replies = [AIMessage(content="", tool_calls=[c]) for c in calls]
     model = ScriptedModel([*replies])
     response = episode.run_fetch(
         FetchRequest(
             question="Revenue of active customers?",
             database="shop",
-            external_knowledge=[KNOWLEDGE],
+            external_knowledge=[KNOWLEDGE] if knowledge is None else knowledge,
             **request,
         ),
         SQLiteConnector(SHOP_SCRIPT),
@@ -294,6 +296,28 @@ def test_a_filter_of_unknown_origin_is_an_assumption_with_a_warning() -> None:
     assert response.fetch.filters[0].source == "assumption"
     assert "c.status" in response.fetch.warnings[0].replace('"', "")
     assert "knowledge_id" in _submissions(cited)[0]
+
+
+def test_a_filter_may_cite_a_formula_of_the_business_layer() -> None:
+    def cite(knowledge_id: int) -> FetchResponse:
+        return _run(
+            call("retrieve", "1", query="x"),
+            call(
+                "submit_fetch",
+                "2",
+                sql=SQL,
+                filters=[{**ACTIVE, "knowledge_id": knowledge_id}],
+            ),
+            knowledge=[],
+            checks=["search_formulas"],
+        )[0]
+
+    response = cite(7)
+    assert "[7] Active customer" in response.fetch.trajectory[1].content
+    assert _submissions(response) == ["Accepted: 3 rows."]
+    assert response.fetch.filters[0].knowledge_id == 7
+    assert response.fetch.warnings == []
+    assert "knowledge_id" in _submissions(cite(99))[0]
 
 
 def test_no_rows_is_questioned_once() -> None:

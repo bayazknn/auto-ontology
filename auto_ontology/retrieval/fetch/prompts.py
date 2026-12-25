@@ -128,13 +128,14 @@ SUBMIT_FETCH_TOOL = {
                                 "enum": ["question", "kb", "assumption"],
                                 "description": (
                                     "question: the question states it. kb: an "
-                                    "external_knowledge entry states it. "
+                                    "external_knowledge or business_layer entry "
+                                    "states it. "
                                     "assumption: your own reading."
                                 ),
                             },
                             "knowledge_id": {
                                 "type": "integer",
-                                "description": "For kb: the id of that entry.",
+                                "description": "For kb: the [id] of that entry.",
                             },
                         },
                         "required": ["condition", "source"],

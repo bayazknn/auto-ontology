@@ -8,7 +8,9 @@ A few samples do not show a unit, a scale or how often a value is missing. This
 reads every row of a table (a random part of a very large one) and reports, for
 each column and each key inside its JSON: the share that is missing, the range,
 the notation of numbers stored as text, the whole list of values when it is
-short, and which number columns are computed from two others. No model is called.
+short, and which number columns are computed from two others. ``notes`` says in
+plain words what a query on the column has to know (`semantic.value_notes`).
+No model is called.
 """
 
 from __future__ import annotations
@@ -18,7 +20,7 @@ import json
 import math
 import re
 from collections import Counter
-from collections.abc import Iterator, Sequence
+from collections.abc import Collection, Iterator, Sequence
 from dataclasses import asdict, dataclass, field
 from decimal import Decimal
 from itertools import combinations
@@ -28,7 +30,8 @@ import numpy as np
 
 from auto_ontology.connectors.base import SQLDatabase
 from auto_ontology.retrieval.text_to_sql.react.jsonb_render import is_json_type
-from auto_ontology.utils.sql_identifiers import qualified_name
+from auto_ontology.semantic import value_notes
+from auto_ontology.utils.sql_identifiers import qualified_name, quoted_identifier
 
 #: Tables with more rows than this are profiled on a random part of them.
 MAX_ROWS = 100_000
@@ -137,16 +140,28 @@ class TableProfile:
 
 
 def profile_table(
-    connector: SQLDatabase, table: dict[str, Any], max_rows: int = MAX_ROWS
+    connector: SQLDatabase,
+    table: dict[str, Any],
+    max_rows: int = MAX_ROWS,
+    withheld: Collection[str] = (),
 ) -> TableProfile:
-    """Profile *table*, shaped as ``fetch_tables_by_ids`` returns it."""
+    """Profile *table*, shaped as ``fetch_tables_by_ids`` returns it.
+
+    The columns named in *withheld* (tagged ``PII``) are never selected.
+    """
     dialect = getattr(connector, "dialect", None) or "postgres"
     source = qualified_name(table.get("schema_name"), table["name"], dialect=dialect)
     count = f"SELECT COUNT(*) AS n FROM {source}"
     total = int(
         connector.execute(count, timeout_s=_TIMEOUT_S, read_only=True).iloc[0, 0]
     )
-    query = f"SELECT * FROM {source}"
+    columns = [c for c in table["columns"] if c["name"] not in withheld]
+    if not columns:
+        return TableProfile(table["name"], total, 0, [], [])
+    selected = "*"
+    if withheld:
+        selected = ", ".join(quoted_identifier(c["name"], dialect) for c in columns)
+    query = f"SELECT {selected} FROM {source}"
     if total > max_rows:
         # Other engines spell sampling differently; their first rows must do.
         query += (
@@ -158,7 +173,8 @@ def profile_table(
     by_name = {str(c).lower(): i for i, c in enumerate(frame.columns)}
     profiles: list[ColumnProfile] = []
     numbers: dict[str, list[float | None]] = {}
-    for column in table["columns"]:
+    short: dict[str, list[Any]] = {}
+    for column in columns:
         position = by_name.get(column["name"].lower())
         if position is None:
             continue
@@ -171,8 +187,15 @@ def profile_table(
                 entry, "json key" if entry != name else data_type, values
             )
             profiles.append(found)
+            if found.kind == "empty" and len(frame) == total > 0:
+                found.notes.append(value_notes.NO_VALUE)
+            if found.values is not None:
+                short[entry] = values
             if read is not None:
                 numbers[entry] = read
+    by_entry = {p.name: p for p in profiles}
+    for entry, note in value_notes.code_notes(short).items():
+        by_entry[entry].notes.append(note)
     return TableProfile(
         table["name"], total, len(frame), profiles, find_relations(numbers)
     )
@@ -293,7 +316,13 @@ def profile_values(
         known[middle] if len(known) % 2 else (known[middle - 1] + known[middle]) / 2
     )
     if 0 <= known[0] and known[-1] <= 1 and len(set(known)) > 2:
-        profile.notes.append("every value is between 0 and 1")
+        named = value_notes.PERCENT_NAMES & set(name_words(name))
+        percent = profile.kind == "number" and named
+        profile.notes.append(
+            value_notes.SHARE if percent else "every value is between 0 and 1"
+        )
+    if note := value_notes.placeholder_number(known):
+        profile.notes.append(note)
     return profile, numbers
 
 
@@ -314,6 +343,9 @@ def _read_texts(
         or (units and known < 5 * len(units))
     ):
         profile.kind = "text"
+        written = Counter(v.strip() for v in stored if isinstance(v, str))
+        if note := value_notes.missing_texts(written):
+            profile.notes.append(note)
         return None
     profile.kind = "number as text"
     profile.notations = dict(notations.most_common())
@@ -323,8 +355,14 @@ def _read_texts(
         if isinstance(v, str) and r is None and v.strip()
     )
     profile.not_numbers = [t[:_CLIP] for t, _ in others.most_common(5)]
-    if len(notations) > 1:
-        profile.notes.append("the numbers are written in more than one way")
+    examples = {
+        r[1]: v.strip() for v, r in zip(stored, read, strict=True) if r is not None
+    }
+    # Plain digits show in the samples, and are often ids that nobody adds up.
+    if set(notations) != {"#"}:
+        profile.notes.append(value_notes.numbers_as_text(examples, profile.notations))
+    if others:
+        profile.notes.append(value_notes.not_numbers(others))
     named = next(
         (_NAME_UNITS[w] for w in name_words(profile.name) if w in _NAME_UNITS), None
     )

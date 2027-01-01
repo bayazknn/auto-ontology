@@ -5,8 +5,9 @@
 """Check a database's stored context against its rows, and write what is open.
 
 Profiles every column on all rows (`semantic.column_profile`) and lists the
-formula quantities linked to no column (`formula_gaps`). It calls no model,
-changes nothing in the store::
+formula quantities linked to no column (`formula_gaps`). It calls no model. This
+command changes nothing in the store; the setup of a database also keeps the
+value notes and the uniqueness the profiles found (`semantic.column_facts`)::
 
     uv run python -m auto_ontology.retrieval.fetch.context_review sales --out sales.json
 
@@ -19,7 +20,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import logging
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict
 from pathlib import Path
@@ -34,13 +34,8 @@ from auto_ontology.retrieval.fetch.formula_gaps import (
     propose_links,
     review_formulas,
 )
-from auto_ontology.semantic.column_profile import (
-    MAX_ROWS,
-    TableProfile,
-    profile_table,
-)
-
-logger = logging.getLogger(__name__)
+from auto_ontology.semantic.column_facts import profile_tables
+from auto_ontology.semantic.column_profile import MAX_ROWS, TableProfile
 
 
 def review(
@@ -50,14 +45,16 @@ def review(
     max_rows: int = MAX_ROWS,
 ) -> dict[str, Any]:
     """The report on *tables* and *formulas*, both as the store returns them."""
-    profiles: list[TableProfile] = []
-    skipped: dict[str, str] = {}
-    for table in tables:
-        try:
-            profiles.append(profile_table(connector, table, max_rows))
-        except Exception as error:  # noqa: BLE001 — one odd table must not stop the rest
-            logger.warning("Could not profile %s", table["name"], exc_info=True)
-            skipped[table["name"]] = f"{type(error).__name__}: {error}"[:300]
+    return report(tables, formulas, *profile_tables(connector, tables, max_rows))
+
+
+def report(
+    tables: Sequence[dict[str, Any]],
+    formulas: Sequence[Mapping[str, Any]],
+    profiles: Sequence[TableProfile],
+    skipped: Mapping[str, str],
+) -> dict[str, Any]:
+    """The report from profiles that were made before."""
     described = {
         entry.name.lower(): entry.description
         for table in tables
@@ -77,7 +74,7 @@ def review(
             c.name: c.notes for p in profiles for c in p.columns if c.notes
         },
         "calculated columns": [str(r) for p in profiles for r in p.relations],
-        "tables not profiled": skipped,
+        "tables not profiled": dict(skipped),
         "tables": [p.as_dict() for p in profiles],
     }
 
@@ -102,26 +99,26 @@ def main() -> None:
         parser.error(f"no connection to {args.database}; known: {sorted(connectors)}")
     connector = connectors[args.database]
     context = ToolContext(connectors=[connector], database_name=args.database)
-    report = review(
+    found = review(
         connector,
         all_tables(context, connector),
         fetch_formulas(args.database),
         args.max_rows,
     )
     args.out.write_text(
-        json.dumps(report, indent=2, ensure_ascii=False, default=str), encoding="utf-8"
+        json.dumps(found, indent=2, ensure_ascii=False, default=str), encoding="utf-8"
     )
-    proposed = report["proposed links"]
+    proposed = found["proposed links"]
     if args.propose:
         args.propose.mkdir(parents=True, exist_ok=True)
         (args.propose / f"{args.database}.json").write_text(
             json.dumps(proposed, indent=2, ensure_ascii=False), encoding="utf-8"
         )
     print(
-        f"{args.database}: {len(report['tables'])} tables profiled, "
-        f"{len(report['column notes'])} columns with a note, "
-        f"{len(report['calculated columns'])} calculated columns, "
-        f"{len(report['formulas'])} formulas with something open, "
+        f"{args.database}: {len(found['tables'])} tables profiled, "
+        f"{len(found['column notes'])} columns with a note, "
+        f"{len(found['calculated columns'])} calculated columns, "
+        f"{len(found['formulas'])} formulas with something open, "
         f"{sum(len(p['inputs']) for p in proposed.values())} links proposed; {args.out}"
     )
 

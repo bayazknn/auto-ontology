@@ -92,7 +92,7 @@ KEY_DISTINCT_VALUES_LIMIT = 20
 # Share of sampled non-null values that must be distinct for a column to count
 # as unique. Below 1 so a stray duplicate or a dirty row does not hide a key;
 # under 20 values it still means every value distinct.
-_UNIQUE_RATIO = 0.95
+UNIQUE_RATIO = 0.95
 # String sample values longer than this are not persisted.
 _MAX_SAMPLE_VALUE_LEN = 30
 # Declared data-type substrings whose sample values are not persisted.
@@ -599,7 +599,7 @@ def _count_empty_columns(
     return empty
 
 
-def _table_distinct_ratios(
+def table_distinct_ratios(
     connector: "SQLDatabase",
     table_name: str,
     qualified: str,
@@ -840,7 +840,7 @@ def calculate_columns_profiling(
     share persisted as ``distinct_ratio``) and the 5 most-common
     values. When the sample is full (the table may hold more rows than it
     read), every column it judged unique is measured again over the whole
-    table in one statement (``_table_distinct_ratios``), and that ratio
+    table in one statement (``table_distinct_ratios``), and that ratio
     replaces the sample's. For non-unique text columns whose sample yields fewer than 5
     distinct values, runs a ``SELECT DISTINCT`` probe to capture rare enum
     values that the row prefix may have missed.
@@ -997,7 +997,7 @@ def calculate_columns_profiling(
             keys = [_sample_key(value) for value in values]
 
             distinct_ratio = len(set(keys)) / len(keys) if keys else None
-            is_unique = distinct_ratio is not None and distinct_ratio >= _UNIQUE_RATIO
+            is_unique = distinct_ratio is not None and distinct_ratio >= UNIQUE_RATIO
 
             first_by_key: dict[str, Any] = {}
             for key, value in zip(keys, values):
@@ -1280,10 +1280,10 @@ def calculate_columns_profiling(
                 for name, unique in uniqueness.items()
                 if unique and _is_distinct_countable(type_by_column.get(name))
             ]
-            for name, ratio in _table_distinct_ratios(
+            for name, ratio in table_distinct_ratios(
                 connector, table_name, qualified, candidates
             ).items():
-                uniqueness[name] = ratio >= _UNIQUE_RATIO
+                uniqueness[name] = ratio >= UNIQUE_RATIO
                 distinct_ratios[name] = ratio
                 profiling[name]["is_unique"] = uniqueness[name]
         store_column_uniqueness(table_id, uniqueness)

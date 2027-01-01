@@ -296,6 +296,11 @@ catalog_column = Table(
     # column profiled before the ratio existed), and the flag is then exact.
     Column("is_unique", Boolean, nullable=True),
     Column("distinct_ratio", Float, nullable=True),
+    # What the rows say about the values, in sentences for the model: how
+    # numbers are written as text, which value stands for a missing one, what a
+    # code means. Lists by key path inside JSON, "" for the column itself. NULL
+    # means not measured (`auto_ontology.semantic.column_facts`), {} nothing to note.
+    Column("value_notes", JSONB(none_as_null=True), nullable=True),
     # A real Boolean. It used to hold the *strings* `information_schema`
     # reports, 'YES' and 'NO', which read back as truthy either way -- so
     # `bool(stored)` was True for every column and every export claimed the

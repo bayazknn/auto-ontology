@@ -103,6 +103,7 @@ def _run_fetch(
         database_name=connector.database_name,
         question=request.question,
         submit_fetch=submitter,
+        value_notes="value_notes" in request.checks,
     )
     tables = all_tables(ctx, connector)
     submitter.tables = tables

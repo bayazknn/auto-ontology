@@ -427,6 +427,21 @@ def test_stored_values_are_left_out_when_the_question_has_value_anchors(
     assert "ACTIVE" not in text
 
 
+@pytest.mark.parametrize("asked", [False, True])
+def test_value_notes_are_shown_only_to_a_caller_that_asks(
+    calls: dict, monkeypatch: pytest.MonkeyPatch, asked: bool
+) -> None:
+    columns = [
+        {**c, "value_notes": {"": ["measured on the rows"]}}
+        for c in CUSTOMERS["columns"]
+    ]
+    monkeypatch.setitem(TABLES, "t-customers", {**CUSTOMERS, "columns": columns})
+    ctx = _ctx()
+    ctx.value_notes = asked
+
+    assert ("measured on the rows" in tool.retrieve(ctx, "customer status")) is asked
+
+
 def test_a_long_description_is_clipped() -> None:
     long = "word " * 60
     table = {

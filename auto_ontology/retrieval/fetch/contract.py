@@ -82,6 +82,7 @@ class FetchRequest(_Contract):
             "search_formulas",
             "all_formulas",
             "other_tables",
+            "value_notes",
         ]
     ] = []
     instructions: list[str] = []
@@ -199,6 +200,7 @@ class ContextColumn(_Contract):
     description: str = ""
     unit: str | None = None
     sample_values: list[Any] = []
+    value_notes: list[str] = []
 
 
 class ContextTable(_Contract):

@@ -107,6 +107,27 @@ def test_a_plain_column_is_still_one_line() -> None:
     assert catalog._column_line(column, {}) == "  site_id text — Site code."
 
 
+def test_what_the_rows_say_stands_with_its_column_or_key() -> None:
+    notes = {"": ["no row has a value"], "geo_x": ["stored as text"]}
+    column = {
+        "name": "geo_position",
+        "data_type": "jsonb",
+        "description": GEO_POSITION,
+        "value_notes": notes,
+    }
+
+    lines = catalog._column_line(column, {}).splitlines()
+    assert lines[0].endswith("; stored: no row has a value")
+    assert lines[1].endswith("; stored: stored as text")
+    assert "stored:" not in lines[2]
+
+    bare = catalog._column_line({**column, "description": None}, {})
+    assert bare == (
+        "  geo_position jsonb — stored: no row has a value; "
+        "stored in geo_x: stored as text"
+    )
+
+
 def test_the_shortened_block_keeps_the_key_paths() -> None:
     table = {
         "schema_name": "public",

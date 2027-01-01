@@ -80,8 +80,11 @@ def test_codes_with_letters_stay_text() -> None:
 def test_a_unit_that_contradicts_the_name_is_noted() -> None:
     stored = [f"{i} m/s" for i in range(30)]
     notes = profile_values("van.speed_kmh", "text", stored)[0].notes
-    assert notes == ["the name says km/h but the texts are written in m/s"]
-    assert not profile_values("van.share_pct", "text", ["5%"] * 30)[0].notes
+    assert notes == [
+        'numbers stored as text, like "29 m/s" (30 rows)',
+        "the name says km/h but the texts are written in m/s",
+    ]
+    assert len(profile_values("van.share_pct", "text", ["5%"] * 30)[0].notes) == 1
 
 
 def test_a_short_list_is_complete_and_a_long_one_left_out() -> None:
@@ -191,3 +194,43 @@ def test_profile_table_reads_all_rows_and_samples_only_large_tables() -> None:
     profile = profile_table(large, table, max_rows=1000)  # type: ignore[arg-type]
     assert large.asked[-1].endswith("TABLESAMPLE BERNOULLI (0.100000)")
     assert (profile.rows, profile.rows_read) == (1_000_000, 2)
+
+
+def _columns(**types: str) -> dict[str, Any]:
+    return {
+        "name": "cakes",
+        "columns": [{"name": n, "data_type": t} for n, t in types.items()],
+    }
+
+
+def test_a_withheld_column_is_never_selected() -> None:
+    rows = _Rows(pd.DataFrame({"price": [1, 2, 3]}))
+    table = _columns(price="integer", baker="text")
+    found = profile_table(rows, table, withheld={"baker"})
+    assert [c.name for c in found.columns] == ["cakes.price"]
+    assert not any(
+        "baker" in sql or "*" in sql.replace("COUNT(*)", "") for sql in rows.asked
+    )
+    assert profile_table(rows, table, withheld={"baker", "price"}).columns == []
+
+
+def test_only_a_table_read_in_full_shows_that_a_column_is_empty() -> None:
+    frame = pd.DataFrame({"glaze": [None] * 4})
+    read = profile_table(_Rows(frame), _columns(glaze="text")).columns[0]
+    part = profile_table(_Rows(frame, total=400), _columns(glaze="text"), 4).columns[0]
+    assert read.notes == ["no row has a value"]
+    assert part.notes == []
+
+
+def test_a_code_is_explained_by_the_column_with_its_name() -> None:
+    frame = pd.DataFrame(
+        {
+            "oven_code": ["D", "S", "D", "S"],
+            "oven_name": ["Deck", "Stone", "Deck", "Stone"],
+            "shelf": ["Top", "Low", "Top", "Low"],
+        }
+    )
+    table = _columns(oven_code="text", oven_name="text", shelf="text")
+    notes = {c.name: c.notes for c in profile_table(_Rows(frame), table).columns}
+    assert notes["cakes.oven_code"] == ["codes, by `oven_name`: D = Deck, S = Stone"]
+    assert notes["cakes.oven_name"] == notes["cakes.shelf"] == []

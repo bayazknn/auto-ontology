@@ -22,8 +22,8 @@ lines is not this shape and is left to the caller.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Callable
 
 from auto_ontology.utils.sql_identifiers import quoted_identifier
 
@@ -164,12 +164,15 @@ def key_lines(
     parsed: JsonDescription,
     clip: Callable[[str], str],
     indent: str = "    ",
+    notes: Mapping[str, Sequence[str]] | None = None,
 ) -> list[str]:
     """One line per key of *parsed*: its expression, type, meaning and values.
 
     *clip* shortens one meaning, so the limit a description gets applies to
-    each key rather than to all of them together.
+    each key rather than to all of them together. *notes* is what profiling
+    found in the values, by dotted key path; a key's line ends with its own.
     """
+    found = {path.lower(): texts for path, texts in (notes or {}).items()}
     lines = []
     for key in parsed.keys:
         line = f"{indent}{key_label(column, data_type, key)}"
@@ -178,6 +181,8 @@ def key_lines(
         details = [clip(key.meaning)] if key.meaning else []
         if key.values:
             details.append(f"e.g. {key.values}")
+        if stored := found.get(".".join(key.path).lower()):
+            details.append(f"stored: {'; '.join(stored)}")
         if details:
             line += " — " + "; ".join(details)
         lines.append(line)

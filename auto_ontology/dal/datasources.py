@@ -590,6 +590,7 @@ VALUE_PROFILE_COLUMNS = (
     "is_unique",
     "distinct_ratio",
     "format",
+    "value_notes",
 )
 
 
@@ -647,6 +648,17 @@ def store_column_distinct_ratios(table_id: str, ratios: dict[str, float]) -> Non
         {name: float(ratio) for name, ratio in ratios.items()},
         "distinct_ratio",
     )
+
+
+def store_column_value_notes(
+    table_id: str, notes: dict[str, dict[str, list[str]]]
+) -> None:
+    """Write what the rows say about columns' values, by key path inside JSON.
+
+    An empty dict says the column was measured and has nothing to note, and
+    replaces what an earlier run wrote.
+    """
+    _set_column_property(table_id, notes, "value_notes")
 
 
 def store_column_descriptions(table_id: str, descriptions: dict[str, str]) -> list[str]:
@@ -1303,6 +1315,7 @@ def fetch_tables_by_ids(table_ids: list[str]) -> list[dict[str, Any]]:
                 column_attribute_certified_expr().label("attribute_certified"),
                 s.catalog_column.c.format,
                 s.catalog_column.c.sample_values,
+                s.catalog_column.c.value_notes,
                 s.catalog_column.c.is_nullable,
                 s.catalog_column.c.is_not_useful,
                 semantic_fk_target.label("semantic_fk"),
@@ -1364,6 +1377,7 @@ def fetch_tables_by_ids(table_ids: list[str]) -> list[dict[str, Any]]:
                     "own_description_certified": bool(row["own_certified"]),
                     "format": row["format"],
                     "sample_values": _stored_sample_values(row["sample_values"]),
+                    "value_notes": row.get("value_notes") or {},
                     "is_nullable": row["is_nullable"],
                     "is_not_useful": bool(row["is_not_useful"]),
                     "semantic_fk": row["semantic_fk"],

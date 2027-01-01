@@ -29,6 +29,7 @@ from auto_ontology.retrieval.fetch.contract import (
     SqlAttributeDefinition,
 )
 from auto_ontology.retrieval.fetch.documentation import DOCUMENTED, split
+from auto_ontology.retrieval.fetch.prompts import CHECKS
 from auto_ontology.retrieval.fetch.structure import Source
 from auto_ontology.retrieval.text_to_sql.react.jsonb_render import is_json_type, parse
 
@@ -145,9 +146,39 @@ def _table(
             if str(t["table_id"]) == str(row["id"])
         ],
         columns=[
-            entry for c in row["columns"] for entry in column_entries(table.name, c)
+            entry
+            for c in row["columns"]
+            for entry in (
+                with_value_notes(table.name, c, column_entries(table.name, c))
+                if "value_notes" in CHECKS.get()
+                else column_entries(table.name, c)
+            )
         ],
     )
+
+
+def with_value_notes(
+    table: str, column: dict[str, Any], entries: list[ContextColumn]
+) -> list[ContextColumn]:
+    """*entries* of *column* with what profiling noted on their values.
+
+    A key the catalog does not know yet gets an entry when it has a note.
+    """
+    whole = f"{table}.{column['name']}"
+    notes = {
+        (f"{whole}.{path}" if path else whole): texts
+        for path, texts in (column.get("value_notes") or {}).items()
+    }
+    by_name = {name.lower(): texts for name, texts in notes.items()}
+    noted = [
+        e.model_copy(update={"value_notes": by_name.pop(e.name.lower(), [])})
+        for e in entries
+    ]
+    return noted + [
+        ContextColumn(name=name, type="json", value_notes=texts)
+        for name, texts in notes.items()
+        if name.lower() in by_name
+    ]
 
 
 def column_entries(table: str, column: dict[str, Any]) -> list[ContextColumn]:

@@ -467,6 +467,12 @@ def _without_sample_values(table: dict) -> dict:
     return {**table, "columns": columns}
 
 
+def _without_value_notes(table: dict) -> dict:
+    """*table* without what profiling noted on its columns' values."""
+    columns = [{**c, "value_notes": None} for c in table.get("columns") or []]
+    return {**table, "columns": columns}
+
+
 def _qualified(table: dict) -> str:
     return ".".join(p for p in (table.get("schema_name"), table.get("name")) if p)
 
@@ -566,6 +572,15 @@ def _column_line(
         details.append(f"format: {column['format']}")
     if column.get("semantic_fk"):
         details.append(f"references {column['semantic_fk']}")
+    notes = dict(column.get("value_notes") or {})
+    if json_keys is None:
+        # No line per key to put a key's notes on.
+        details += [
+            f"stored{f' in {path}' if path else ''}: {'; '.join(found)}"
+            for path, found in notes.items()
+        ]
+    elif own := notes.get(""):
+        details.append(f"stored: {'; '.join(own)}")
     if details:
         parts.append(" — " + "; ".join(details))
     line = "".join(parts)
@@ -576,6 +591,7 @@ def _column_line(
         column.get("data_type"),
         json_keys,
         lambda text: _clip(text, _MAX_DESCRIPTION_CHARS),
+        notes=notes,
     )
     return "\n".join([line, *keys])
 
@@ -984,6 +1000,8 @@ def retrieve(ctx: ToolContext, query: str, kinds: list[str] | None = None) -> st
     }
     if ctx.value_anchors_shown:
         fetched = {tid: _without_sample_values(t) for tid, t in fetched.items()}
+    if not ctx.value_notes:
+        fetched = {tid: _without_value_notes(t) for tid, t in fetched.items()}
     found = [
         fetched[tid]
         for tid in new_ids

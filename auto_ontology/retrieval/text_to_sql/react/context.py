@@ -131,6 +131,9 @@ class ToolContext:
 
     ``information_lookup`` offers ``retrieve(purpose="information")`` as a view
     only, unlike ``information_answers``: ``submit`` still needs SQL.
+
+    ``value_notes`` shows with each column what profiling noted on its values.
+
     ``knowledge`` is a caller's own reference text, searched by
     ``retrieve(purpose="knowledge")``: it takes the query and returns what it
     found, and ``None`` means there is none.
@@ -251,6 +254,7 @@ class ToolContext:
     ask_user: Callable[[str], str] | None = None
     can_ask: Callable[[], bool] | None = None
     information_lookup: bool = False
+    value_notes: bool = False
     knowledge: Callable[[str], str] | None = None
     submit_sql: Callable[[Submission], SubmitOutcome] | None = None
     submit_fetch: Callable[..., tuple[str, Submission | None]] | None = None
